@@ -87,6 +87,8 @@ namespace UnderrailPerf.Core
         public bool EnableSharpening = true;
         public float SharpenStrength = 0.50f;
         public float LocalClarity = 0.12f;
+        public float ContactShadowStrength = 0.32f;
+        public float LampFlickerStrength = 0.22f;
 
         public bool EnableVignette = true;
         public float VignetteIntensity = 0.22f;
@@ -122,14 +124,17 @@ namespace UnderrailPerf.Core
         public bool EnableShaderOverrides = true;
         public bool CacheAlphaMasks = true;
 
-        // [UiScale] (Independent Per-Element GPU UI Scaling, 0.50..2.00)
+        // [UiScale] (Independent Per-Element GPU UI Scaling, 0.50..2.00 + Draggable Inventory Windows)
         public bool EnableUiScaling = true;
+        public bool DraggableInventoryWindows = true;
         public float UiScalePortraits = 1.00f;
         public float UiScaleActionBar = 1.00f;
         public float UiScaleCombatLog = 1.00f;
         public float UiScaleSystemMenu = 1.00f;
         public float UiScaleCombatControls = 1.00f;
         public float UiScaleWindows = 1.00f;
+        public float UiScaleDialog = 1.00f;
+        public float UiScaleTooltips = 1.00f;
 
         // [Overlay]
         public bool ShowPerfHudOnStart = true;
@@ -203,6 +208,8 @@ namespace UnderrailPerf.Core
                 EnableLightHaze = false;
                 EnableSharpening = false;
                 LocalClarity = 0.0f;
+                ContactShadowStrength = 0.0f;
+                LampFlickerStrength = 0.0f;
                 EnableVignette = false;
                 FilmGrainStrength = 0.0f;
                 EnableAntiBandingDither = false;
@@ -239,10 +246,12 @@ namespace UnderrailPerf.Core
                 AtmosphereStrength = 0.24f;
                 EnableLightHaze = true;
                 LightHazeStrength = 0.16f;
-                // Tactile material clarity + CAS restores crisp grain after AA without ringing
+                // Tactile material clarity + CAS + Degrau 4 Contact Shadows & subtle organic lamp flicker
                 EnableSharpening = true;
                 SharpenStrength = 0.55f;
                 LocalClarity = 0.38f;
+                ContactShadowStrength = 0.55f;
+                LampFlickerStrength = 0.28f;
                 EnableVignette = true;
                 VignetteIntensity = 0.20f;
                 VignetteSmoothness = 0.78f;
@@ -294,6 +303,8 @@ namespace UnderrailPerf.Core
                 EnableSharpening = true;
                 SharpenStrength = 0.70f;
                 LocalClarity = 0.18f;
+                ContactShadowStrength = 0.15f;
+                LampFlickerStrength = 0.0f;
                 EnableVignette = false;
                 VignetteIntensity = 0.0f;
                 FilmGrainStrength = 0.0f;
@@ -342,6 +353,8 @@ namespace UnderrailPerf.Core
                 EnableSharpening = true;
                 SharpenStrength = 0.45f;
                 LocalClarity = 0.24f;
+                ContactShadowStrength = 0.45f;
+                LampFlickerStrength = 0.40f;
                 EnableVignette = true;
                 VignetteIntensity = 0.34f;
                 VignetteSmoothness = 0.72f;
@@ -390,6 +403,8 @@ namespace UnderrailPerf.Core
                 EnableSharpening = true;
                 SharpenStrength = 0.55f;
                 LocalClarity = 0.18f;
+                ContactShadowStrength = 0.28f;
+                LampFlickerStrength = 0.30f;
                 EnableVignette = true;
                 VignetteIntensity = 0.24f;
                 VignetteSmoothness = 0.65f;
@@ -438,6 +453,8 @@ namespace UnderrailPerf.Core
                 EnableSharpening = true;
                 SharpenStrength = 0.50f;
                 LocalClarity = 0.12f;
+                ContactShadowStrength = 0.32f;
+                LampFlickerStrength = 0.22f;
                 EnableVignette = true;
                 VignetteIntensity = 0.22f;
                 VignetteSmoothness = 0.65f;
@@ -500,6 +517,8 @@ namespace UnderrailPerf.Core
             LightHazeStrength = Clamp(LightHazeStrength, 0.0f, 1.0f);
             SharpenStrength = Clamp(SharpenStrength, 0.0f, 1.5f);
             LocalClarity = Clamp(LocalClarity, 0.0f, 1.0f);
+            ContactShadowStrength = Clamp(ContactShadowStrength, 0.0f, 1.0f);
+            LampFlickerStrength = Clamp(LampFlickerStrength, 0.0f, 1.0f);
             VignetteIntensity = Clamp(VignetteIntensity, 0.0f, 1.0f);
             VignetteSmoothness = Clamp(VignetteSmoothness, 0.1f, 1.5f);
             FilmGrainStrength = Clamp(FilmGrainStrength, 0.0f, 0.12f);
@@ -520,6 +539,8 @@ namespace UnderrailPerf.Core
             UiScaleSystemMenu = Clamp(UiScaleSystemMenu, 0.50f, 2.00f);
             UiScaleCombatControls = Clamp(UiScaleCombatControls, 0.50f, 2.00f);
             UiScaleWindows = Clamp(UiScaleWindows, 0.50f, 1.80f);
+            UiScaleDialog = Clamp(UiScaleDialog, 0.50f, 1.80f);
+            UiScaleTooltips = Clamp(UiScaleTooltips, 0.50f, 2.00f);
             HudScale = Math.Max(1, Math.Min(4, HudScale));
         }
 
@@ -587,6 +608,8 @@ namespace UnderrailPerf.Core
             sb.AppendLine("EnableSharpening=" + BoolStr(EnableSharpening));
             sb.AppendLine("SharpenStrength=" + Fmt(SharpenStrength));
             sb.AppendLine("LocalClarity=" + Fmt(LocalClarity));
+            sb.AppendLine("ContactShadowStrength=" + Fmt(ContactShadowStrength));
+            sb.AppendLine("LampFlickerStrength=" + Fmt(LampFlickerStrength));
             sb.AppendLine("EnableVignette=" + BoolStr(EnableVignette));
             sb.AppendLine("VignetteIntensity=" + Fmt(VignetteIntensity));
             sb.AppendLine("VignetteSmoothness=" + Fmt(VignetteSmoothness));
@@ -622,12 +645,15 @@ namespace UnderrailPerf.Core
             sb.AppendLine();
             sb.AppendLine("[UiScale]");
             sb.AppendLine("EnableUiScaling=" + BoolStr(EnableUiScaling));
+            sb.AppendLine("DraggableInventoryWindows=" + BoolStr(DraggableInventoryWindows));
             sb.AppendLine("UiScalePortraits=" + Fmt(UiScalePortraits));
             sb.AppendLine("UiScaleActionBar=" + Fmt(UiScaleActionBar));
             sb.AppendLine("UiScaleCombatLog=" + Fmt(UiScaleCombatLog));
             sb.AppendLine("UiScaleSystemMenu=" + Fmt(UiScaleSystemMenu));
             sb.AppendLine("UiScaleCombatControls=" + Fmt(UiScaleCombatControls));
             sb.AppendLine("UiScaleWindows=" + Fmt(UiScaleWindows));
+            sb.AppendLine("UiScaleDialog=" + Fmt(UiScaleDialog));
+            sb.AppendLine("UiScaleTooltips=" + Fmt(UiScaleTooltips));
             sb.AppendLine();
             sb.AppendLine("[Overlay]");
             sb.AppendLine("ShowPerfHudOnStart=" + BoolStr(ShowPerfHudOnStart));
@@ -699,6 +725,8 @@ namespace UnderrailPerf.Core
                 case "enablesharpening": EnableSharpening = ParseBool(val, EnableSharpening); break;
                 case "sharpenstrength": SharpenStrength = ParseFloat(val, SharpenStrength); break;
                 case "localclarity": LocalClarity = ParseFloat(val, LocalClarity); break;
+                case "contactshadowstrength": ContactShadowStrength = ParseFloat(val, ContactShadowStrength); break;
+                case "lampflickerstrength": LampFlickerStrength = ParseFloat(val, LampFlickerStrength); break;
                 case "enablevignette": EnableVignette = ParseBool(val, EnableVignette); break;
                 case "vignetteintensity": VignetteIntensity = ParseFloat(val, VignetteIntensity); break;
                 case "vignettesmoothness": VignetteSmoothness = ParseFloat(val, VignetteSmoothness); break;
@@ -726,12 +754,15 @@ namespace UnderrailPerf.Core
                 case "enableshaderoverrides": EnableShaderOverrides = ParseBool(val, EnableShaderOverrides); break;
                 case "cachealphamasks": CacheAlphaMasks = ParseBool(val, CacheAlphaMasks); break;
                 case "enableuiscaling": EnableUiScaling = ParseBool(val, EnableUiScaling); break;
+                case "draggableinventorywindows": DraggableInventoryWindows = ParseBool(val, DraggableInventoryWindows); break;
                 case "uiscaleportraits": UiScalePortraits = ParseFloat(val, UiScalePortraits); break;
                 case "uiscaleactionbar": UiScaleActionBar = ParseFloat(val, UiScaleActionBar); break;
                 case "uiscalecombatlog": UiScaleCombatLog = ParseFloat(val, UiScaleCombatLog); break;
                 case "uiscalesystemmenu": UiScaleSystemMenu = ParseFloat(val, UiScaleSystemMenu); break;
                 case "uiscalecombatcontrols": UiScaleCombatControls = ParseFloat(val, UiScaleCombatControls); break;
                 case "uiscalewindows": UiScaleWindows = ParseFloat(val, UiScaleWindows); break;
+                case "uiscaledialog": UiScaleDialog = ParseFloat(val, UiScaleDialog); break;
+                case "uiscaletooltips": UiScaleTooltips = ParseFloat(val, UiScaleTooltips); break;
                 case "showperfhudonstart": ShowPerfHudOnStart = ParseBool(val, ShowPerfHudOnStart); break;
                 case "hudscale": HudScale = ParseInt(val, HudScale); break;
             }

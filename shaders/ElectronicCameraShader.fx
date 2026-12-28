@@ -172,7 +172,7 @@ float4 PS_Main(VSOutput input) : COLOR0
     float3 camRgb = (compressed + scanBar * 0.16) * tint + pow(saturate(compressed), 3.2) * 0.25;
     camRgb += tint * (noiseDelta * 0.35 * lit.a);
 
-    // Crisp horizontal CRT scanlines (2px period) + subtle monitor vignette
+    // Crisp horizontal CRT scanlines (2px period), Degrau 4 CCTV lens chromatic fringe & monitor vignette
     if (CameraScanlineStrength > 0.001)
     {
         float scan = 1.0 - CameraScanlineStrength * (0.5 + 0.5 * sin(input.ScreenPos.y * 3.14159265));
@@ -182,7 +182,24 @@ float4 PS_Main(VSOutput input) : COLOR0
         {
             float2 uvScreen = input.ScreenPos / TargetSize;
             float2 d = (uvScreen - 0.5) * 2.0;
-            float vig = 1.0 - dot(d, d) * (CameraScanlineStrength * 0.38);
+            float r2 = dot(d, d);
+
+            // Subtle security-camera lens chromatic aberration toward screen edges + refresh-bar sync shift
+            if (uvValid > 0.5 && (r2 > 0.16 || scanBar > 0.02))
+            {
+                float caAmt = (smoothstep(0.16, 1.4, r2) * 1.15 + scanBar * 2.4) * saturate(CameraScanlineStrength * 2.0);
+                float2 caShift = du * (d.x * 1.4 * caAmt);
+                float4 tShiftR = tex2Dgrad(SpriteSampler, input.TexCoord + caShift, du, dv);
+                float4 tShiftB = tex2Dgrad(SpriteSampler, input.TexCoord - caShift, du, dv);
+                float lR = dot((tShiftR * input.Color).rgb, float3(0.299, 0.587, 0.114));
+                float lB = dot((tShiftB * input.Color).rgb, float3(0.299, 0.587, 0.114));
+                float maskR = smoothstep(0.2, 0.7, tShiftR.a);
+                float maskB = smoothstep(0.2, 0.7, tShiftB.a);
+                camRgb.r = lerp(camRgb.r, camRgb.r + (lR - luma) * 0.75 * tint.r, maskR * 0.65);
+                camRgb.b = lerp(camRgb.b, camRgb.b + (lB - luma) * 0.75 * tint.b, maskB * 0.65);
+            }
+
+            float vig = 1.0 - r2 * (CameraScanlineStrength * 0.38);
             camRgb *= saturate(vig);
         }
     }

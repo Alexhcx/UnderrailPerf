@@ -65,6 +65,8 @@ namespace UnderrailPerf.Core
         private EffectParameter _pEnableSharpen;
         private EffectParameter _pSharpenStrength;
         private EffectParameter _pLocalClarity;
+        private EffectParameter _pContactShadowStrength;
+        private EffectParameter _pLampFlickerStrength;
         private EffectParameter _pEnableToneMap;
         private EffectParameter _pExposure;
         private EffectParameter _pContrast;
@@ -203,6 +205,8 @@ namespace UnderrailPerf.Core
             _pEnableSharpen = fx.Parameters["EnableSharpening"];
             _pSharpenStrength = fx.Parameters["SharpenStrength"];
             _pLocalClarity = fx.Parameters["LocalClarity"];
+            _pContactShadowStrength = fx.Parameters["ContactShadowStrength"];
+            _pLampFlickerStrength = fx.Parameters["LampFlickerStrength"];
             _pEnableToneMap = fx.Parameters["EnableToneMapping"];
             _pExposure = fx.Parameters["Exposure"];
             _pContrast = fx.Parameters["Contrast"];
@@ -407,6 +411,8 @@ namespace UnderrailPerf.Core
                 if (_pEnableSharpen != null) _pEnableSharpen.SetValue(_config.EnableSharpening ? 1f : 0f);
                 if (_pSharpenStrength != null) _pSharpenStrength.SetValue(_config.SharpenStrength);
                 if (_pLocalClarity != null) _pLocalClarity.SetValue(_config.LocalClarity);
+                if (_pContactShadowStrength != null) _pContactShadowStrength.SetValue(_config.ContactShadowStrength);
+                if (_pLampFlickerStrength != null) _pLampFlickerStrength.SetValue(_config.LampFlickerStrength);
                 if (_pEnableToneMap != null) _pEnableToneMap.SetValue(_config.EnableToneMapping ? 1f : 0f);
                 if (_pExposure != null) _pExposure.SetValue(_config.Exposure);
                 if (_pContrast != null) _pContrast.SetValue(_config.Contrast);

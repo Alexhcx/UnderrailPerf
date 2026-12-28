@@ -43,13 +43,15 @@ float BloomIntensity;
 float BloomWideIntensity;
 float BloomRadius;
 
-// Anti-Aliasing (0=Off, 1=FXAA Fast, 2=FXAA 3.11 HQ, 3=SMAA-Edge Iso), Sharpening & Local Clarity
+// Anti-Aliasing (0=Off, 1=FXAA Fast, 2=FXAA 3.11 HQ, 3=SMAA-Edge Iso), Sharpening, Clarity & Contact Shadows
 float EnableFxaa;
 float AntiAliasingMode;
 float FxaaStrength;
 float EnableSharpening;
 float SharpenStrength;
 float LocalClarity;
+float ContactShadowStrength;
+float LampFlickerStrength;
 
 // Tone mapping, Vibrance & Underground Grading
 float EnableToneMapping;
@@ -476,13 +478,65 @@ float4 PS_Composite(float2 uv : TEXCOORD0) : COLOR0
         color = saturate(color + color * (diff * LocalClarity * 1.45 * midMask));
     }
 
-    // 2. Dual-Scale Volumetric Bloom (Tight Core + Wide Atmospheric Halo)
+    // 1c. Degrau 4: Screen-Space 2D Micro-SSAO / Contact Shadows
+    // Grounds walls, crates, furniture & characters into the floor by darkening subtle recessed
+    // luminance cavities (with isometric upward bias), while keeping lights & Fog-of-War pristine.
+    if (ContactShadowStrength > 0.001)
+    {
+        float lC = GetLuma(color);
+        float litMask = smoothstep(0.03, 0.16, lC) * (1.0 - smoothstep(0.62, 0.90, lC));
+        if (litMask > 0.001)
+        {
+            float2 r1 = TexelSize * 2.8;
+            float2 r2 = TexelSize * 6.5;
+
+            // Inner ring (tight wall seams & floor grates) + outer ring (soft contact occlusion)
+            float lN1 = GetLuma(tex2D(SceneSampler, uv + float2( 0.0, -r1.y)).rgb);
+            float lS1 = GetLuma(tex2D(SceneSampler, uv + float2( 0.0,  r1.y)).rgb);
+            float lW1 = GetLuma(tex2D(SceneSampler, uv + float2(-r1.x,  0.0)).rgb);
+            float lE1 = GetLuma(tex2D(SceneSampler, uv + float2( r1.x,  0.0)).rgb);
+
+            float lNW2 = GetLuma(tex2D(SceneSampler, uv + float2(-r2.x, -r2.y)).rgb);
+            float lNE2 = GetLuma(tex2D(SceneSampler, uv + float2( r2.x, -r2.y)).rgb);
+            float lSW2 = GetLuma(tex2D(SceneSampler, uv + float2(-r2.x,  r2.y)).rgb);
+            float lSE2 = GetLuma(tex2D(SceneSampler, uv + float2( r2.x,  r2.y)).rgb);
+
+            // Asymmetric isometric weighting (stronger upward bias for bases of walls/objects)
+            float avgInner = (lN1 * 1.35 + lS1 * 0.75 + lW1 * 0.95 + lE1 * 0.95) * 0.25;
+            float avgOuter = (lNW2 * 1.25 + lNE2 * 1.25 + lSW2 * 0.75 + lSE2 * 0.75) * 0.25;
+
+            // Cavity-only occlusion: only darken pixels recessed relative to surroundings (never darkens bright edges)
+            float cavInner = smoothstep(0.012, 0.22, max(0.0, avgInner - lC));
+            float cavOuter = smoothstep(0.020, 0.28, max(0.0, avgOuter - lC));
+            float occlusion = saturate(cavInner * 0.62 + cavOuter * 0.38) * litMask * saturate(ContactShadowStrength);
+
+            // Subtle cool-tinted ambient occlusion keeps shadows rich instead of flat gray
+            float3 aoTint = lerp(float3(1.0, 1.0, 1.0), float3(0.56, 0.60, 0.68), occlusion * 0.68);
+            color *= aoTint;
+        }
+    }
+
+    // 2. Dual-Scale Volumetric Bloom (Tight Core + Wide Atmospheric Halo + Optional Organic Lamp Flicker)
     float3 bloomWide = float3(0.0, 0.0, 0.0);
     if (EnableBloom > 0.5 && (BloomIntensity > 0.001 || BloomWideIntensity > 0.001))
     {
         float3 bloomTight = tex2D(BloomTightSampler, uv).rgb * BloomIntensity;
         bloomWide = tex2D(BloomWideSampler, uv).rgb;
         float3 bloomTotal = bloomTight + bloomWide * BloomWideIntensity;
+
+        // Degrau 4: Spatially varying subtle organic flicker on light sources / warm lamps
+        if (LampFlickerStrength > 0.001)
+        {
+            float spatialPhase = SmoothNoise(uv * float2(4.2, 2.8)) * 6.2831853;
+            float wave = sin(FrameTime * 5.3 + spatialPhase) * 0.45
+                       + sin(FrameTime * 11.7 + spatialPhase * 1.7) * 0.35
+                       + sin(FrameTime * 23.1 + spatialPhase * 2.9) * 0.20;
+            // Emphasize warm/bright emissive light pools (lamps, fire, flickering tubes)
+            float warmth = saturate((bloomTotal.r - bloomTotal.b) * 1.6 + 0.55);
+            float flickerMod = 1.0 + wave * 0.14 * saturate(LampFlickerStrength) * warmth;
+            bloomTotal *= flickerMod;
+            bloomWide  *= flickerMod;
+        }
 
         // Soft-screen blend preserves color saturation inside bright glows
         color = color + bloomTotal * (1.0 - saturate(color * 0.38));

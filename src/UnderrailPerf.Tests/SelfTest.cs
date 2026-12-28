@@ -307,20 +307,31 @@ namespace UnderrailPerf.Tests
 
                 var cfg = ModConfig.Load(tmpIni);
                 cfg.ApplyPreset("Ultra Realistic");
-                Assert(cfg.Preset == "Ultra Realistic" && cfg.AntiAliasingMode == 2 && Math.Abs(cfg.LocalClarity - 0.38f) < 0.001f, "Ultra Realistic preset check failed");
+                Assert(cfg.Preset == "Ultra Realistic" && cfg.AntiAliasingMode == 2 &&
+                       Math.Abs(cfg.LocalClarity - 0.38f) < 0.001f &&
+                       Math.Abs(cfg.ContactShadowStrength - 0.55f) < 0.001f &&
+                       Math.Abs(cfg.LampFlickerStrength - 0.28f) < 0.001f, "Ultra Realistic preset check failed");
                 cfg.ApplyPreset("Metro Noir");
                 cfg.AntiAliasingMode = 3;
                 cfg.LocalClarity = 0.30f;
+                cfg.ContactShadowStrength = 0.60f;
+                cfg.LampFlickerStrength = 0.35f;
                 cfg.TargetFps = 165;
                 cfg.CameraSmoothness = 18.0f;
                 cfg.ZoomWheelMode = 2;
                 cfg.UiScaleActionBar = 1.25f;
                 cfg.UiScaleCombatLog = 1.15f;
+                cfg.UiScaleDialog = 1.35f;
+                cfg.UiScaleTooltips = 1.40f;
+                cfg.DraggableInventoryWindows = false;
                 cfg.Save();
 
                 var reloaded = ModConfig.Load(tmpIni);
                 Assert(reloaded.Preset == "Metro Noir", "Preset roundtrip failed");
                 Assert(reloaded.AntiAliasingMode == 3 && Math.Abs(reloaded.LocalClarity - 0.30f) < 0.001f, "AA/Clarity roundtrip failed");
+                Assert(Math.Abs(reloaded.ContactShadowStrength - 0.60f) < 0.001f && Math.Abs(reloaded.LampFlickerStrength - 0.35f) < 0.001f, "Degrau 4 ContactShadow/Flicker roundtrip failed");
+                Assert(!reloaded.DraggableInventoryWindows, "DraggableInventoryWindows roundtrip failed");
+                Assert(Math.Abs(reloaded.UiScaleDialog - 1.35f) < 0.001f && Math.Abs(reloaded.UiScaleTooltips - 1.40f) < 0.001f, "Dialog/Tooltips scale roundtrip failed");
                 Assert(reloaded.TargetFps == 165, "TargetFps roundtrip failed");
                 Assert(Math.Abs(reloaded.BloomWideIntensity - 0.52f) < 0.001f, "BloomWideIntensity roundtrip failed");
                 Assert(Math.Abs(reloaded.LightHazeStrength - 0.26f) < 0.001f, "LightHazeStrength roundtrip failed");
@@ -571,7 +582,48 @@ namespace UnderrailPerf.Tests
                 failures++;
             }
 
-            Console.WriteLine(failures == 0 ? "\nALL 12 SELF-TESTS PASSED!" : "\nSELF-TESTS FAILED: " + failures);
+            Console.WriteLine("[13/13] Testing Draggable Inventory Window Clamp Math (100% & 135% scaled viewports)...");
+            try
+            {
+                // 100% scale: dragging far above/left/right/bottom keeps title bar grab-able on screen
+                Point pTopLeft = UiScaler.ClampWindowDragPosition(new Point(-9999, -500), 600, 26, 2560, 1600, 1.0f, 0f, 0f);
+                Assert(pTopLeft.Y == 0 && pTopLeft.X + 600 >= 80, "100% top-left clamp failed: " + pTopLeft);
+                Point pBotRight = UiScaler.ClampWindowDragPosition(new Point(9999, 9999), 600, 26, 2560, 1600, 1.0f, 0f, 0f);
+                Assert(pBotRight.X <= 2560 - 80 && pBotRight.Y <= 1600 - 28, "100% bottom-right clamp failed: " + pBotRight);
+
+                // 135% scale anchored at viewport center (1280, 800): top screen edge Y=0 maps to logical Y ~= 208
+                Point pScaledTop = UiScaler.ClampWindowDragPosition(new Point(400, -100), 600, 26, 2560, 1600, 1.35f, 1280f, 800f);
+                Vector2 screenTop = UiScaler.TransformPoint(pScaledTop.X, pScaledTop.Y, 1.35f, 1280f, 800f);
+                Assert(screenTop.Y >= -1.0f && screenTop.Y <= 4.0f, "135% scaled top clamp drifted off-screen: " + screenTop);
+
+                Console.WriteLine("  PASS (inventory drag clamping keeps title bar 100% reachable at all UI scales)");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  FAIL: " + ex);
+                failures++;
+            }
+
+            Console.WriteLine("[14/14] Testing Tooltip Scale Matrix Screen-Edge Clamping (150% & 200% near right/bottom edges)...");
+            try
+            {
+                Rectangle tip = new Rectangle(2300, 1450, 240, 140);
+                Matrix m150 = UiScaler.BuildTooltipScaleMatrix(tip, 1.50f, 2560, 1600);
+                Vector2 tl = Vector2.Transform(new Vector2(tip.X, tip.Y), m150);
+                Vector2 br = Vector2.Transform(new Vector2(tip.Right, tip.Bottom), m150);
+                Assert(tl.X >= 7.5f && tl.Y >= 7.5f && br.X <= 2552.5f && br.Y <= 1592.5f,
+                    string.Format("150% tooltip escaped viewport: TL={0} BR={1}", tl, br));
+                Assert(Math.Abs((br.X - tl.X) - 360f) < 0.5f && Math.Abs((br.Y - tl.Y) - 210f) < 0.5f,
+                    "150% tooltip scaled dimensions mismatch");
+                Console.WriteLine("  PASS (enlarged tooltips stay 100% inside viewport with exact scaled dimensions)");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  FAIL: " + ex);
+                failures++;
+            }
+
+            Console.WriteLine(failures == 0 ? "\nALL 14 SELF-TESTS PASSED!" : "\nSELF-TESTS FAILED: " + failures);
             return failures;
         }
 

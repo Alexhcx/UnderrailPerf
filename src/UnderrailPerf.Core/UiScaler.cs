@@ -36,7 +36,9 @@ namespace UnderrailPerf.Core
         CombatLog = 3,       // Bottom-Left Combat / Dialog Feed
         SystemMenu = 4,      // Top-Right Character/Inventory/Map/Help Bar + Zone Security Icons
         CombatControls = 5,  // Bottom-Right Turn-Based Combat / End Turn / AP & MP Bar
-        Windows = 6          // Center Modal Windows (Inventory, Character Sheet, Crafting, Dialog, Merchant)
+        Windows = 6,         // Center Modal Windows (Inventory, Character Sheet, Crafting, Merchant)
+        Dialog = 7,          // NPC Dialog / Conversation Window (d49)
+        Tooltips = 8         // Hover Tooltips (b5j)
     }
 
     /// <summary>
@@ -100,6 +102,7 @@ namespace UnderrailPerf.Core
         private static NativeDetour _detourCtxBegin;
         private static NativeDetour _detourSetScissor;
         private static NativeDetour _detourGetScissor;
+        private static NativeDetour _detourTooltipDraw;
 
         // Fallback invokers if a trampoline cannot be built
         private static Action<object, object, object> _origEuzIv;
@@ -108,6 +111,8 @@ namespace UnderrailPerf.Core
         private static Action<object, RasterizerState> _origCtxBegin;
         private static Action<GraphicsDevice, Rectangle> _origSetScissor;
         private static Func<GraphicsDevice, Rectangle> _origGetScissor;
+        private static Action<object, object, object, object> _origTooltipDraw;
+        private static Func<object, Rectangle> _getTooltipRect;
 
         // Zero-allocation DynamicMethod field/method delegates
         private static Func<object, IList> _getChildren;
@@ -115,7 +120,11 @@ namespace UnderrailPerf.Core
         private static Func<object, bool> _getEnabled;
         private static Func<object, bool> _getBlocked;
         private static Action<object, object> _runHudSelfEvents;
+        private static Func<object, Point> _getLocalPos;
         private static Func<object, Point> _getScreenPos;
+        private static Action<object, Point> _setLocalPos;
+        private static Func<object, int> _getTitleHeight;
+        private static Func<object, object> _getCloseButton;
         private static Func<object, object> _getSizeObj;
         private static Func<object, int> _getSizeW;
         private static Func<object, int> _getSizeH;
@@ -162,6 +171,14 @@ namespace UnderrailPerf.Core
         private static bool _bypassScissorHook;
         private static GraphicsDevice _activeDrawGd;
 
+        // Draggable Inventory Window state (strictly evh, c15, zj, b6o — title-bar grab only!)
+        private static readonly HashSet<Type> _inventoryWindowTypes = new HashSet<Type>();
+        private static bool _canDragInventory;
+        private static object _dragWindow;
+        private static Point _dragStartMouse;
+        private static Point _dragStartWinPos;
+        private static bool _prevLeftDown;
+
         public static bool IsReady { get { return _ready; } }
         public static bool IsScalingDraw { get { return _isScalingDraw; } }
         public static Matrix ActiveMatrix { get { return _activeMatrix; } }
@@ -174,7 +191,14 @@ namespace UnderrailPerf.Core
                    Math.Abs(_config.UiScaleCombatLog - 1.0f) > 0.005f ||
                    Math.Abs(_config.UiScaleSystemMenu - 1.0f) > 0.005f ||
                    Math.Abs(_config.UiScaleCombatControls - 1.0f) > 0.005f ||
-                   Math.Abs(_config.UiScaleWindows - 1.0f) > 0.005f;
+                   Math.Abs(_config.UiScaleWindows - 1.0f) > 0.005f ||
+                   Math.Abs(_config.UiScaleDialog - 1.0f) > 0.005f;
+        }
+
+        public static bool HasAnyCustomUiOrTooltipScale()
+        {
+            if (HasAnyCustomScale()) return true;
+            return _config != null && _config.EnableUiScaling && Math.Abs(_config.UiScaleTooltips - 1.0f) > 0.005f;
         }
 
         public static void Initialize(UnderrailReflection refl, ModConfig config)
@@ -198,8 +222,24 @@ namespace UnderrailPerf.Core
                 _getVisible = CompileBoolFunc0(refl.UiControlVisibleMethod);
                 _getEnabled = CompileBoolFunc0(refl.UiControlEnabledMethod);
                 CompileHudSelfUpdateFromAg5(refl.UiControlUpdateMethod, refl.UiControlBaseType, refl.UiFrameType);
+                if (refl.UiControlLocalPosMethod != null)
+                    _getLocalPos = CompilePointFunc0(refl.UiControlLocalPosMethod);
                 if (refl.UiControlScreenPosMethod != null)
                     _getScreenPos = CompilePointFunc0(refl.UiControlScreenPosMethod);
+                if (refl.UiControlSetPosMethod != null)
+                    _setLocalPos = CompileNonVirtAction1Typed<Point>(refl.UiControlSetPosMethod);
+                if (refl.WindowTitleHeightField != null)
+                    _getTitleHeight = CompileIntGetter(refl.WindowTitleHeightField);
+                if (refl.WindowCloseButtonField != null)
+                    _getCloseButton = CompileFieldGetterObj(refl.WindowCloseButtonField);
+
+                _inventoryWindowTypes.Clear();
+                if (refl.InventoryWindowTypes != null)
+                {
+                    foreach (Type t in refl.InventoryWindowTypes)
+                        _inventoryWindowTypes.Add(t);
+                }
+                _canDragInventory = _inventoryWindowTypes.Count > 0 && _getLocalPos != null && _setLocalPos != null;
                 if (refl.UiControlSizeMethod != null)
                 {
                     _getSizeObj = CompileObjFunc0(refl.UiControlSizeMethod);
@@ -303,11 +343,28 @@ namespace UnderrailPerf.Core
                         "GraphicsDevice.get_ScissorRectangle");
                 }
 
+                if (refl.TooltipDrawMethod != null && refl.TooltipRectField != null)
+                {
+                    _getTooltipRect = CompileFieldGetter<Rectangle>(refl.TooltipRectField);
+                    _origTooltipDraw = CompileNonVirtAction3(refl.TooltipDrawMethod);
+                    _detourTooltipDraw = NativeDetour.CreateWithTrampoline(
+                        refl.TooltipDrawMethod,
+                        typeof(UiScaler).GetMethod("Hook_TooltipDraw", BindingFlags.NonPublic | BindingFlags.Static),
+                        typeof(UiScaler).GetMethod("Tramp_TooltipDraw", BindingFlags.NonPublic | BindingFlags.Static),
+                        "b5j.DrawTooltip");
+                }
+
                 _ready = true;
+                var invNames = new List<string>();
+                foreach (Type t in _inventoryWindowTypes) invNames.Add(t.Name);
                 ModLogger.Info(string.Format(
-                    "UiScaler ready (Per-Element GPU HUD Scaling, CustomBatch={0}, SelfUpdate={1}, Trampolines: iv={2}, ag5={3}, hit={4}, begin={5}, scissor={6}).",
+                    "UiScaler ready (Per-Element GPU HUD Scaling, CustomBatch={0}, SelfUpdate={1}, InvDrag={2}[{3}], Dialog={4}, Tooltip={5}(Tramp={6}), Trampolines: iv={7}, ag5={8}, hit={9}, begin={10}, scissor={11}).",
                     refl.UiCtxCustomBatchField != null ? (refl.UiCtxCustomBatchField.FieldType.Name + "." + refl.UiCtxCustomBatchField.Name) : "none",
                     _runHudSelfEvents != null && _getBlocked != null,
+                    _canDragInventory, string.Join(",", invNames.ToArray()),
+                    refl.DialogWindowType != null ? refl.DialogWindowType.Name : "none",
+                    refl.TooltipBoxType != null ? refl.TooltipBoxType.Name : "none",
+                    _detourTooltipDraw != null && _detourTooltipDraw.HasTrampoline,
                     _detourEuzIv.HasTrampoline, _detourEuzAg5.HasTrampoline, _detourEuzHitTest.HasTrampoline,
                     _detourCtxBegin.HasTrampoline, _detourSetScissor != null && _detourSetScissor.HasTrampoline));
             }
@@ -323,12 +380,17 @@ namespace UnderrailPerf.Core
             _ready = false;
             _isScalingDraw = false;
             _activeHudRoot = null;
+            _dragWindow = null;
+            _prevLeftDown = false;
+            _canDragInventory = false;
+            _inventoryWindowTypes.Clear();
             DisposeDetour(ref _detourEuzIv);
             DisposeDetour(ref _detourEuzAg5);
             DisposeDetour(ref _detourEuzHitTest);
             DisposeDetour(ref _detourCtxBegin);
             DisposeDetour(ref _detourSetScissor);
             DisposeDetour(ref _detourGetScissor);
+            DisposeDetour(ref _detourTooltipDraw);
         }
 
         private static void DisposeDetour(ref NativeDetour d)
@@ -436,7 +498,26 @@ namespace UnderrailPerf.Core
                 }
             }
 
-            // 8. Dynamic Modal Windows (Inventory, Character Sheet, Crafting, Dialog, Merchant, Loot, Map)
+            // 8. Dedicated NPC Dialog / Conversation Window (d49) — independent of Modal Windows scale!
+            if (_refl.DialogWindowType != null && _refl.DialogWindowType.IsAssignableFrom(child.GetType()))
+            {
+                float ax = vpW * 0.5f;
+                float ay = vpH * 0.5f;
+                if (_getLocalPos != null)
+                {
+                    Point p = _getLocalPos(child);
+                    int w = GetControlWidth(child);
+                    int h = GetControlHeight(child);
+                    if (w > 0 && h > 0)
+                    {
+                        ax = p.X + w * 0.5f;
+                        ay = p.Y + h * 0.5f;
+                    }
+                }
+                return MakeTransform(_config.UiScaleDialog, ax, ay, out wt);
+            }
+
+            // 9. Dynamic Modal Windows (Inventory, Character Sheet, Crafting, Merchant, Loot, Map)
             if (Math.Abs(_config.UiScaleWindows - 1.0f) > 0.005f && _getSizeObj != null)
             {
                 int w = GetControlWidth(child);
@@ -612,6 +693,12 @@ namespace UnderrailPerf.Core
             if (gd == null && rect.Width == -999999) throw new InvalidOperationException("Tramp_SetScissor");
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Tramp_TooltipDraw(object self, object skin, object ctx, object frame)
+        {
+            if (self == null && skin == null && ctx == null && frame == null) throw new InvalidOperationException("Tramp_TooltipDraw");
+        }
+
         // ====================================================================
         // Call-Original Wrappers (Trampoline fast path + Suspend fallback)
         // ====================================================================
@@ -648,6 +735,160 @@ namespace UnderrailPerf.Core
             if (_detourSetScissor != null && _detourSetScissor.HasTrampoline) { Tramp_SetScissor(gd, r); return; }
             _detourSetScissor.Suspend();
             try { _origSetScissor(gd, r); } finally { _detourSetScissor.Resume(); }
+        }
+
+        private static void CallOrigTooltipDraw(object self, object skin, object ctx, object frame)
+        {
+            if (_detourTooltipDraw != null && _detourTooltipDraw.HasTrampoline) { Tramp_TooltipDraw(self, skin, ctx, frame); return; }
+            _detourTooltipDraw.Suspend();
+            try { _origTooltipDraw(self, skin, ctx, frame); } finally { _detourTooltipDraw.Resume(); }
+        }
+
+        /// <summary>
+        /// Builds a SpriteBatch transform matrix that scales tooltip box <paramref name="rect"/> by
+        /// <paramref name="scale"/> while shifting smoothly inside [margin..vpW-margin, margin..vpH-margin]
+        /// so enlarged tooltips never clip off the right or bottom screen edges.
+        /// </summary>
+        public static Matrix BuildTooltipScaleMatrix(Rectangle rect, float scale, int vpW, int vpH)
+        {
+            if (vpW <= 0) vpW = 1920;
+            if (vpH <= 0) vpH = 1080;
+            const float margin = 8.0f;
+
+            float scaledW = Math.Max(1, rect.Width) * scale;
+            float scaledH = Math.Max(1, rect.Height) * scale;
+
+            float targetX = rect.X;
+            float targetY = rect.Y;
+            if (targetX + scaledW > vpW - margin)
+                targetX = (vpW - margin) - scaledW;
+            if (targetY + scaledH > vpH - margin)
+                targetY = (vpH - margin) - scaledH;
+            if (targetX < margin) targetX = margin;
+            if (targetY < margin) targetY = margin;
+
+            return Matrix.CreateTranslation(-rect.X, -rect.Y, 0f) *
+                   Matrix.CreateScale(scale, scale, 1f) *
+                   Matrix.CreateTranslation(targetX, targetY, 0f);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Hook_TooltipDraw(object self, object skin, object ctx, object frame)
+        {
+            if (!_ready || self == null || ctx == null || _config == null || !_config.EnableUiScaling ||
+                Math.Abs(_config.UiScaleTooltips - 1.0f) <= 0.005f || HasCustomBatch(ctx))
+            {
+                CallOrigTooltipDraw(self, skin, ctx, frame);
+                return;
+            }
+
+            GraphicsDevice gd = _ctxGetGd != null ? _ctxGetGd(ctx) : null;
+            SpriteBatch sb = _ctxGetSb != null ? _ctxGetSb(ctx) : null;
+            if (gd == null || sb == null)
+            {
+                CallOrigTooltipDraw(self, skin, ctx, frame);
+                return;
+            }
+
+            int vpW = gd.Viewport.Width > 0 ? gd.Viewport.Width : _lastViewportW;
+            int vpH = gd.Viewport.Height > 0 ? gd.Viewport.Height : _lastViewportH;
+            _lastViewportW = vpW;
+            _lastViewportH = vpH;
+
+            Rectangle rect = _getTooltipRect != null ? _getTooltipRect(self) : Rectangle.Empty;
+            if (rect.Width <= 0 || rect.Height <= 0)
+            {
+                MouseState ms = frame != null && _getFrameMouse != null ? _getFrameMouse(frame) : default(MouseState);
+                rect = new Rectangle(ms.X, ms.Y, 260, 120);
+            }
+
+            // Save outer UiScaler state cleanly (e.g. if called from inside scaled Combat Controls djx.iv!)
+            bool prevScaling = _isScalingDraw;
+            float prevScale = _activeScale;
+            float prevAx = _activeAnchorX;
+            float prevAy = _activeAnchorY;
+            Matrix prevMatrix = _activeMatrix;
+            Rectangle prevVirtScissor = _virtualScissor;
+            GraphicsDevice prevGd = _activeDrawGd;
+
+            bool wasOpen = IsSbOpen(sb);
+            RasterizerState savedRast = gd.RasterizerState ?? RasterizerState.CullCounterClockwise;
+            Rectangle savedRealScissor = ReadRealScissor(gd);
+
+            if (wasOpen)
+            {
+                try { _ctxEnd(ctx); } catch { }
+            }
+
+            Matrix tipMatrix = BuildTooltipScaleMatrix(rect, _config.UiScaleTooltips, vpW, vpH);
+            _isScalingDraw = true;
+            _activeScale = _config.UiScaleTooltips;
+            _activeAnchorX = rect.X;
+            _activeAnchorY = rect.Y;
+            _activeMatrix = tipMatrix;
+            _virtualScissor = new Rectangle(0, 0, vpW, vpH);
+            _activeDrawGd = gd;
+
+            try
+            {
+                // Draw tooltip unclipped on full viewport with smooth LinearClamp + tipMatrix
+                SafeSetRealScissor(gd, new Rectangle(0, 0, vpW, vpH));
+                if (wasOpen)
+                {
+                    sb.Begin(
+                        _ctxGetSortMode(ctx),
+                        _ctxGetBlendState(ctx),
+                        SamplerState.LinearClamp,
+                        null,
+                        RasterizerState.CullCounterClockwise,
+                        null,
+                        tipMatrix);
+                }
+
+                CallOrigTooltipDraw(self, skin, ctx, frame);
+            }
+            catch (Exception ex)
+            {
+                if (_loggedDrawErrors < 5)
+                {
+                    _loggedDrawErrors++;
+                    ModLogger.Error("UiScaler tooltip draw error", ex);
+                }
+            }
+            finally
+            {
+                if (IsSbOpen(sb))
+                {
+                    try { _ctxEnd(ctx); }
+                    catch { try { sb.End(); } catch { } }
+                }
+
+                // Restore exact outer UiScaler state & SpriteBatch!
+                _isScalingDraw = prevScaling;
+                _activeScale = prevScale;
+                _activeAnchorX = prevAx;
+                _activeAnchorY = prevAy;
+                _activeMatrix = prevMatrix;
+                _virtualScissor = prevVirtScissor;
+                _activeDrawGd = prevGd;
+
+                SafeSetRealScissor(gd, savedRealScissor);
+
+                if (wasOpen && !IsSbOpen(sb))
+                {
+                    try
+                    {
+                        if (prevScaling)
+                            Hook_CtxBegin(ctx, savedRast);
+                        else
+                            CallOrigCtxBegin(ctx, savedRast);
+                    }
+                    catch
+                    {
+                        try { CallOrigCtxBegin(ctx, null); } catch { }
+                    }
+                }
+            }
         }
 
         private static Rectangle ReadRealScissor(GraphicsDevice gd)
@@ -779,6 +1020,196 @@ namespace UnderrailPerf.Core
             }
         }
 
+        public static Point ClampWindowDragPosition(Point desiredPos, int winW, int titleH, int vpW, int vpH, float scale, float anchorX, float anchorY)
+        {
+            if (vpW <= 0) vpW = 1920;
+            if (vpH <= 0) vpH = 1080;
+            if (winW < 64) winW = 200;
+            if (titleH < 20) titleH = 26;
+            if (scale < 0.25f) scale = 1.0f;
+
+            // Compute visible viewport edges in window's logical coordinate space
+            float inv = 1.0f / scale;
+            float minScreenX = anchorX + (0f - anchorX) * inv;
+            float maxScreenX = anchorX + (vpW - anchorX) * inv;
+            float minScreenY = anchorY + (0f - anchorY) * inv;
+            float maxScreenY = anchorY + (vpH - anchorY) * inv;
+
+            int grabMarginX = Math.Min(80, Math.Max(40, winW / 4));
+            int minX = (int)Math.Ceiling(minScreenX) - (winW - grabMarginX);
+            int maxX = (int)Math.Floor(maxScreenX) - grabMarginX;
+            int minY = (int)Math.Ceiling(minScreenY);
+            int maxY = (int)Math.Floor(maxScreenY) - Math.Max(28, titleH);
+
+            int x = desiredPos.X;
+            int y = desiredPos.Y;
+            if (x < minX) x = minX; else if (x > maxX) x = maxX;
+            if (y < minY) y = minY; else if (y > maxY) y = maxY;
+            return new Point(x, y);
+        }
+
+        private static bool IsInventoryWindow(object ctrl)
+        {
+            return ctrl != null && _inventoryWindowTypes.Contains(ctrl.GetType());
+        }
+
+        private static bool IsPointInControl(object hudRoot, object ctrl, MouseState rawMs)
+        {
+            if (ctrl == null || !_getVisible(ctrl)) return false;
+            int w = GetControlWidth(ctrl);
+            int h = GetControlHeight(ctrl);
+            if (w <= 0 || h <= 0) return false;
+            Point pos = _getLocalPos(ctrl);
+
+            Point pt = new Point(rawMs.X, rawMs.Y);
+            WidgetTransform wt;
+            if (TryGetWidgetTransform(hudRoot, ctrl, _lastViewportW, _lastViewportH, out wt))
+                pt = InverseTransformPoint(rawMs.X, rawMs.Y, wt.Scale, wt.AnchorX, wt.AnchorY);
+
+            return pt.X >= pos.X && pt.X < pos.X + w && pt.Y >= pos.Y && pt.Y < pos.Y + h;
+        }
+
+        private static void BringWindowToFront(IList children, object win)
+        {
+            if (children == null || win == null || _refl.WindowBaseType == null) return;
+            int curIdx = -1;
+            int lastWinIdx = -1;
+            for (int i = 0; i < children.Count; i++)
+            {
+                object c = children[i];
+                if (ReferenceEquals(c, win)) curIdx = i;
+                if (c != null && _refl.WindowBaseType.IsAssignableFrom(c.GetType())) lastWinIdx = i;
+            }
+            if (curIdx >= 0 && lastWinIdx > curIdx)
+            {
+                children.RemoveAt(curIdx);
+                children.Insert(lastWinIdx, win);
+            }
+        }
+
+        /// <summary>
+        /// Handles smooth title-bar dragging strictly for Inventory windows (Player Inventory, Container/Loot,
+        /// Vehicle Cargo, Trade). Returns true while actively dragging so LeftButton can be masked cleanly.
+        /// </summary>
+        private static bool HandleInventoryWindowDrag(object hudRoot, object frame, IList children)
+        {
+            if (!_canDragInventory || _config == null || !_config.DraggableInventoryWindows || children == null)
+            {
+                _dragWindow = null;
+                _prevLeftDown = false;
+                return false;
+            }
+
+            MouseState rawMs = _getFrameMouse(frame);
+            bool leftDown = (rawMs.LeftButton == ButtonState.Pressed);
+            bool justPressed = leftDown && !_prevLeftDown;
+            _prevLeftDown = leftDown;
+
+            // Continue or end active drag
+            if (_dragWindow != null)
+            {
+                bool stillAlive = leftDown && IsDirectChildOfHud(hudRoot, _dragWindow) &&
+                                  _getVisible(_dragWindow) && _getEnabled(_dragWindow);
+                if (!stillAlive)
+                {
+                    _dragWindow = null;
+                    return false;
+                }
+
+                float scale = 1.0f, ax = 0f, ay = 0f;
+                Point curMouse = new Point(rawMs.X, rawMs.Y);
+                WidgetTransform wt;
+                if (TryGetWidgetTransform(hudRoot, _dragWindow, _lastViewportW, _lastViewportH, out wt))
+                {
+                    scale = wt.Scale;
+                    ax = wt.AnchorX;
+                    ay = wt.AnchorY;
+                    curMouse = InverseTransformPoint(rawMs.X, rawMs.Y, scale, ax, ay);
+                }
+
+                int winW = GetControlWidth(_dragWindow);
+                int titleH = (_getTitleHeight != null) ? Math.Max(22, _getTitleHeight(_dragWindow)) : 26;
+                Point desired = new Point(
+                    _dragStartWinPos.X + (curMouse.X - _dragStartMouse.X),
+                    _dragStartWinPos.Y + (curMouse.Y - _dragStartMouse.Y));
+                Point clamped = ClampWindowDragPosition(desired, winW, titleH, _lastViewportW, _lastViewportH, scale, ax, ay);
+                _setLocalPos(_dragWindow, clamped);
+                return true;
+            }
+
+            if (!justPressed)
+                return false;
+
+            // Hit-test ci3 children top-to-bottom so topmost overlapping window wins
+            for (int i = children.Count - 1; i >= 0; i--)
+            {
+                object child = children[i];
+                if (child == null || !_getVisible(child)) continue;
+
+                // Never steal clicks from playfield or HUD widgets below, but DO respect any higher window covering the title bar
+                if (!IsInventoryWindow(child))
+                {
+                    if (_refl.WindowBaseType != null && _refl.WindowBaseType.IsAssignableFrom(child.GetType()) &&
+                        IsPointInControl(hudRoot, child, rawMs))
+                    {
+                        break; // Another non-inventory modal window is on top at cursor!
+                    }
+                    continue;
+                }
+
+                if (!_getEnabled(child)) continue;
+
+                Point logicalMouse = new Point(rawMs.X, rawMs.Y);
+                WidgetTransform wt;
+                if (TryGetWidgetTransform(hudRoot, child, _lastViewportW, _lastViewportH, out wt))
+                    logicalMouse = InverseTransformPoint(rawMs.X, rawMs.Y, wt.Scale, wt.AnchorX, wt.AnchorY);
+
+                Point winPos = _getLocalPos(child);
+                int winW = GetControlWidth(child);
+                int winH = GetControlHeight(child);
+                if (winW <= 0 || winH <= 0) continue;
+
+                // If click is inside this inventory window at all, check if it's on its Title Bar
+                if (logicalMouse.X < winPos.X || logicalMouse.X >= winPos.X + winW ||
+                    logicalMouse.Y < winPos.Y || logicalMouse.Y >= winPos.Y + winH)
+                {
+                    continue;
+                }
+
+                int titleH = (_getTitleHeight != null) ? Math.Max(22, _getTitleHeight(child)) : 26;
+                if (logicalMouse.Y >= winPos.Y + titleH)
+                    break; // Click was in the inventory body (item grid / buttons) — do not drag!
+
+                // Exclude Close [X] button (a9t.b) so clicking [X] closes the window cleanly
+                if (_getCloseButton != null)
+                {
+                    object closeBtn = _getCloseButton(child);
+                    if (closeBtn != null && _getVisible(closeBtn))
+                    {
+                        Point cbLocal = _getLocalPos(closeBtn);
+                        int cbW = GetControlWidth(closeBtn);
+                        int cbH = GetControlHeight(closeBtn);
+                        int cbX = winPos.X + cbLocal.X - 2;
+                        int cbY = winPos.Y + cbLocal.Y - 2;
+                        if (logicalMouse.X >= cbX && logicalMouse.X < cbX + cbW + 4 &&
+                            logicalMouse.Y >= cbY && logicalMouse.Y < cbY + cbH + 4)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                // Start smooth title-bar drag!
+                _dragWindow = child;
+                _dragStartMouse = logicalMouse;
+                _dragStartWinPos = winPos;
+                BringWindowToFront(children, child);
+                return true;
+            }
+
+            return false;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Hook_EuzAg5(object self, object frame)
         {
@@ -789,56 +1220,74 @@ namespace UnderrailPerf.Core
             }
 
             _activeHudRoot = self;
-            if (!HasAnyCustomScale() || _runHudSelfEvents == null || _getBlocked == null)
+
+            // Mirror vanilla euz.ag5(e6d) gate: if blocked by modal (wo), disabled (zd), or hidden (a4), cancel drag & return!
+            if (_getBlocked != null && (_getBlocked(self) || !_getEnabled(self) || !_getVisible(self)))
             {
-                CallOrigEuzAg5(self, frame);
+                _dragWindow = null;
+                _prevLeftDown = false;
                 return;
             }
-
-            // Mirror vanilla euz.ag5(e6d) gate: if blocked by modal (wo), disabled (zd), or hidden (a4), return immediately!
-            if (_getBlocked(self) || !_getEnabled(self) || !_getVisible(self))
-                return;
 
             IList origChildren = _getChildren(self);
-            if (origChildren == null)
+            MouseState savedFrameMs = _getFrameMouse(frame);
+            bool draggingInv = HandleInventoryWindowDrag(self, frame, origChildren);
+            if (draggingInv)
             {
-                CallOrigEuzAg5(self, frame);
-                return;
+                // Mask LeftButton while dragging title bar so nothing beneath clicks/pans/starts item drag
+                _setFrameMouse(frame, new MouseState(
+                    savedFrameMs.X, savedFrameMs.Y, savedFrameMs.ScrollWheelValue,
+                    ButtonState.Released, savedFrameMs.MiddleButton, savedFrameMs.RightButton,
+                    savedFrameMs.XButton1, savedFrameMs.XButton2));
             }
 
-            // Snapshot ci3.p BEFORE running ci3's own event handlers (leaving ci3.p 100% real & unmodified so
-            // Esc / modal menu checks see all open menus and new menus aren't double-processed on the same frame!).
-            _childSnapshot.Clear();
-            for (int i = 0; i < origChildren.Count; i++)
-                _childSnapshot.Add(origChildren[i]);
-
-            _runHudSelfEvents(self, frame);
-
-            MouseState origMs = _getFrameMouse(frame);
-            for (int i = 0; i < _childSnapshot.Count; i++)
+            try
             {
-                object child = _childSnapshot[i];
-                if (child == null || !_getEnabled(child)) continue;
-
-                WidgetTransform wt;
-                if (TryGetWidgetTransform(self, child, _lastViewportW, _lastViewportH, out wt))
+                if (!HasAnyCustomScale() || _runHudSelfEvents == null || _getBlocked == null || origChildren == null)
                 {
-                    _setFrameMouse(frame, InverseTransformMouse(origMs, wt));
-                    try
+                    CallOrigEuzAg5(self, frame);
+                    return;
+                }
+
+                // Snapshot ci3.p BEFORE running ci3's own event handlers (leaving ci3.p 100% real & unmodified so
+                // Esc / modal menu checks see all open menus and new menus aren't double-processed on the same frame!).
+                _childSnapshot.Clear();
+                for (int i = 0; i < origChildren.Count; i++)
+                    _childSnapshot.Add(origChildren[i]);
+
+                _runHudSelfEvents(self, frame);
+
+                MouseState dispatchMs = _getFrameMouse(frame);
+                for (int i = 0; i < _childSnapshot.Count; i++)
+                {
+                    object child = _childSnapshot[i];
+                    if (child == null || !_getEnabled(child)) continue;
+
+                    WidgetTransform wt;
+                    if (TryGetWidgetTransform(self, child, _lastViewportW, _lastViewportH, out wt))
+                    {
+                        _setFrameMouse(frame, InverseTransformMouse(dispatchMs, wt));
+                        try
+                        {
+                            _callVirtAg5(child, frame);
+                        }
+                        finally
+                        {
+                            _setFrameMouse(frame, dispatchMs);
+                        }
+                    }
+                    else
                     {
                         _callVirtAg5(child, frame);
                     }
-                    finally
-                    {
-                        _setFrameMouse(frame, origMs);
-                    }
                 }
-                else
-                {
-                    _callVirtAg5(child, frame);
-                }
+                _childSnapshot.Clear();
             }
-            _childSnapshot.Clear();
+            finally
+            {
+                if (draggingInv)
+                    _setFrameMouse(frame, savedFrameMs);
+            }
         }
 
         private static bool IsDirectChildOfHud(object hudRoot, object ctrl)
@@ -1241,6 +1690,24 @@ namespace UnderrailPerf.Core
             il.Emit(OpCodes.Call, mi);
             il.Emit(OpCodes.Ret);
             return (Action<object, object, object>)dm.CreateDelegate(typeof(Action<object, object, object>));
+        }
+
+        private static Action<object, object, object, object> CompileNonVirtAction3(MethodInfo mi)
+        {
+            ParameterInfo[] ps = mi.GetParameters();
+            var dm = new DynamicMethod("ui_nva3_" + mi.Name, typeof(void), new[] { typeof(object), typeof(object), typeof(object), typeof(object) }, mi.DeclaringType, true);
+            ILGenerator il = dm.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Castclass, mi.DeclaringType);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Castclass, ps[0].ParameterType);
+            il.Emit(OpCodes.Ldarg_2);
+            il.Emit(OpCodes.Castclass, ps[1].ParameterType);
+            il.Emit(OpCodes.Ldarg_3);
+            il.Emit(OpCodes.Castclass, ps[2].ParameterType);
+            il.Emit(OpCodes.Call, mi);
+            il.Emit(OpCodes.Ret);
+            return (Action<object, object, object, object>)dm.CreateDelegate(typeof(Action<object, object, object, object>));
         }
 
         private static Func<object, MouseState, object> CompileHitTestInvoker(MethodInfo mi)

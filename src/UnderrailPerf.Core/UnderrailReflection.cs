@@ -84,8 +84,18 @@ namespace UnderrailPerf.Core
         public MethodInfo UiControlHitTestMethod { get; private set; }     // euz.a(MouseState) -> euz
         public MethodInfo UiControlVisibleMethod { get; private set; }     // euz.a4() -> bool
         public MethodInfo UiControlEnabledMethod { get; private set; }     // euz.zd() -> bool
+        public MethodInfo UiControlLocalPosMethod { get; private set; }    // euz.ah() -> Point
         public MethodInfo UiControlScreenPosMethod { get; private set; }   // euz.at() -> Point
+        public MethodInfo UiControlSetPosMethod { get; private set; }      // euz.g(Point)
         public MethodInfo UiControlSizeMethod { get; private set; }        // euz.a3() -> esj
+        public Type WindowBaseType { get; private set; }                   // a9t (framed window base)
+        public FieldInfo WindowTitleHeightField { get; private set; }      // a9t.i (title bar height px)
+        public FieldInfo WindowCloseButtonField { get; private set; }      // a9t.b (doz close button)
+        public List<Type> InventoryWindowTypes { get; private set; }       // evh, c15, zj, b6o, eed, dhn, c6a, ax3, ckj, dm1
+        public Type DialogWindowType { get; private set; }                 // d49 (NPC dialog window)
+        public Type TooltipBoxType { get; private set; }                   // b5j (hover tooltip renderer)
+        public MethodInfo TooltipDrawMethod { get; private set; }          // b5j.a(cne, cp9, e6d)
+        public FieldInfo TooltipRectField { get; private set; }            // b5j.g (Rectangle screen bounds)
         public FieldInfo UiControlChildrenField { get; private set; }      // euz.p (List<euz>)
         public MethodInfo UiCtxBeginMethod { get; private set; }           // cp9.a(RasterizerState)
         public MethodInfo UiCtxEndMethod { get; private set; }             // cp9.a()
@@ -112,6 +122,7 @@ namespace UnderrailPerf.Core
             GameAssembly = gameAssembly;
             ConcreteSpriteBatchTypes = new List<Type>();
             HudSmallButtonFields = new List<FieldInfo>();
+            InventoryWindowTypes = new List<Type>();
             Discover();
         }
 
@@ -535,11 +546,30 @@ namespace UnderrailPerf.Core
                 UiCtxCustomBatchField = FindFieldByType(UiDrawContextType, customBatchIface);
             }
 
-            // Locate euz.a4() (Visible), euz.zd() (Enabled), euz.at() (ScreenPos), euz.a3() (Size)
+            // Locate euz.a4() (Visible), euz.zd() (Enabled), euz.ah() (LocalPos, short IL),
+            // euz.at() (ScreenPos, longer IL), euz.g(Point) (SetPos), and euz.a3() (Size)
             UiControlVisibleMethod = UiControlBaseType.GetMethod("a4", bf, null, Type.EmptyTypes, null);
             UiControlEnabledMethod = UiControlBaseType.GetMethod("zd", bf, null, Type.EmptyTypes, null);
             UiControlScreenPosMethod = UiControlBaseType.GetMethod("at", bf, null, Type.EmptyTypes, null);
             UiControlSizeMethod = UiControlBaseType.GetMethod("a3", bf, null, Type.EmptyTypes, null);
+
+            foreach (MethodInfo mi in UiControlBaseType.GetMethods(bf))
+            {
+                ParameterInfo[] ps = mi.GetParameters();
+                if (mi.ReturnType == typeof(void) && ps.Length == 1 && ps[0].ParameterType == typeof(Point))
+                {
+                    UiControlSetPosMethod = mi;
+                }
+                else if (mi.ReturnType == typeof(Point) && ps.Length == 0)
+                {
+                    MethodBody mb = mi.GetMethodBody();
+                    int ilLen = mb != null ? mb.GetILAsByteArray().Length : 999;
+                    if (ilLen <= 16)
+                        UiControlLocalPosMethod = mi;
+                    else if (UiControlScreenPosMethod == null)
+                        UiControlScreenPosMethod = mi;
+                }
+            }
 
             // 3. Locate HudRootType (ci3): subclass of UiControlBaseType that owns a Playfield field (mv : a7m)
             //    and two PortraitPanel (dl5) fields!
@@ -594,6 +624,175 @@ namespace UnderrailPerf.Core
                     HudCombatLogField = t.GetField("m", bf);
                     HudCombatControlsField = t.GetField("o", bf);
                     break;
+                }
+            }
+
+            // 4. Discover WindowBaseType (a9t) and draggable side/corner window types
+            DiscoverInventoryWindows(allTypes);
+
+            // 5. Discover NPC Dialog window (d49) and Tooltip renderer (b5j.a + b5j.g)
+            DiscoverDialogAndTooltip(allTypes);
+        }
+
+        private void DiscoverDialogAndTooltip(Type[] allTypes)
+        {
+            if (UiControlBaseType == null || UiDrawContextType == null || UiFrameType == null) return;
+            const BindingFlags bf = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            Module mod = UiControlBaseType.Module;
+
+            foreach (Type t in allTypes)
+            {
+                if (!t.IsClass || t.IsAbstract) continue;
+
+                // 1. Dialog window (d49): subclass of euz (not a9t) containing "dialogController" and "::Continue.::" / "::End Dialog.::"
+                if (DialogWindowType == null && UiControlBaseType.IsAssignableFrom(t) &&
+                    t != UiControlBaseType && (WindowBaseType == null || !WindowBaseType.IsAssignableFrom(t)))
+                {
+                    bool hasCtrl = false, hasContinue = false;
+                    var members = new List<MethodBase>();
+                    members.AddRange(t.GetConstructors(bf));
+                    members.AddRange(t.GetMethods(bf));
+                    foreach (MethodBase mb in members)
+                    {
+                        MethodBody body = mb.GetMethodBody();
+                        if (body == null) continue;
+                        byte[] il = body.GetILAsByteArray();
+                        for (int i = 0; i <= il.Length - 5; i++)
+                        {
+                            if (il[i] != 0x72) continue;
+                            int tok = BitConverter.ToInt32(il, i + 1);
+                            if ((tok & 0xFF000000) != 0x70000000) continue;
+                            string s;
+                            try { s = mod.ResolveString(tok); }
+                            catch { continue; }
+                            if (s == "dialogController") hasCtrl = true;
+                            else if (s == "::Continue.::" || s == "::End Dialog.::") hasContinue = true;
+                        }
+                        if (hasCtrl && hasContinue) break;
+                    }
+                    if (hasCtrl && hasContinue)
+                        DialogWindowType = t;
+                }
+
+                // 2. Tooltip box renderer (b5j): base Object, has Rectangle field (g) + void method(*, cp9, e6d)
+                if (TooltipDrawMethod == null && t.BaseType == typeof(object))
+                {
+                    FieldInfo rectF = FindFieldByType(t, typeof(Rectangle));
+                    if (rectF != null)
+                    {
+                        foreach (MethodInfo mi in t.GetMethods(bf))
+                        {
+                            ParameterInfo[] ps = mi.GetParameters();
+                            if (mi.ReturnType == typeof(void) && ps.Length == 3 &&
+                                ps[1].ParameterType == UiDrawContextType &&
+                                ps[2].ParameterType == UiFrameType)
+                            {
+                                TooltipBoxType = t;
+                                TooltipDrawMethod = mi;
+                                TooltipRectField = rectF;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void DiscoverInventoryWindows(Type[] allTypes)
+        {
+            if (UiControlBaseType == null) return;
+            const BindingFlags bf = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            Type buttonType = HudSmallButtonFields.Count > 0 ? HudSmallButtonFields[0].FieldType : null;
+
+            // Locate a9t: subclass of euz with int title-height, bool show-close, string, close-button field, and >= 8 direct subclasses
+            var subclassCounts = new Dictionary<Type, int>();
+            foreach (Type t in allTypes)
+            {
+                if (t.IsClass && t.BaseType != null && UiControlBaseType.IsAssignableFrom(t.BaseType) && t.BaseType != UiControlBaseType)
+                {
+                    int c;
+                    subclassCounts.TryGetValue(t.BaseType, out c);
+                    subclassCounts[t.BaseType] = c + 1;
+                }
+            }
+
+            foreach (var kv in subclassCounts)
+            {
+                if (kv.Value < 8) continue;
+                Type cand = kv.Key;
+                FieldInfo fInt = FindFieldByType(cand, typeof(int));
+                FieldInfo fBool = FindFieldByType(cand, typeof(bool));
+                FieldInfo fStr = FindFieldByType(cand, typeof(string));
+                FieldInfo fClose = buttonType != null ? FindFieldByType(cand, buttonType) : null;
+                if (fInt != null && fBool != null && fStr != null && (buttonType == null || fClose != null))
+                {
+                    WindowBaseType = cand;
+                    WindowTitleHeightField = fInt;
+                    WindowCloseButtonField = fClose;
+                    break;
+                }
+            }
+
+            if (WindowBaseType == null) return;
+
+            // Identify the draggable side/corner panel subclasses of a9t via their unique UI string signatures:
+            //   evh: Player Inventory & Equipment ("CharInventory_Button_Sort" / "SystemBar_Inventory")
+            //   c15: Container / Loot / Companion Pack ("Take all" + "container")
+            //   zj : Vehicle Cargo Inventory ("vehicle" + "container")
+            //   b6o: Trade / Merchant Inventory ("Trading with ")
+            //   eed: Crafting ("SelectedBlueprint" / "Crafting")
+            //   dhn: Notes ("Notes") & c6a: Custom Notes ("Custom Notes")
+            //   ax3: Psi ("PsiWindow_Caption" / "Concepts/Innervate")
+            //   ckj: Oddities ("Oddities")
+            //   dm1: Combat Stats ("CombatStatTooltips/Health" / "BaseAbilities/HeavyWeapons_Full")
+            Module mod = WindowBaseType.Module;
+            foreach (Type t in allTypes)
+            {
+                if (!t.IsClass || t.IsAbstract || !WindowBaseType.IsAssignableFrom(t) || t == WindowBaseType)
+                    continue;
+
+                bool matched = false;
+                bool hasTakeAll = false, hasContainer = false, hasVehicle = false;
+                List<MethodBase> members = new List<MethodBase>();
+                members.AddRange(t.GetConstructors(bf));
+                members.AddRange(t.GetMethods(bf));
+
+                foreach (MethodBase mb in members)
+                {
+                    MethodBody body = mb.GetMethodBody();
+                    if (body == null) continue;
+                    byte[] il = body.GetILAsByteArray();
+                    for (int i = 0; i <= il.Length - 5; i++)
+                    {
+                        if (il[i] != 0x72) continue; // ldstr
+                        int tok = BitConverter.ToInt32(il, i + 1);
+                        if ((tok & 0xFF000000) != 0x70000000) continue;
+                        string s;
+                        try { s = mod.ResolveString(tok); }
+                        catch { continue; }
+                        if (s == null) continue;
+
+                        if (s == "CharInventory_Button_Sort" || s == "SystemBar_Inventory" ||
+                            s == "Trading with " ||
+                            s == "SelectedBlueprint" || s == "Crafting" ||
+                            s == "Notes" || s == "Custom Notes" ||
+                            s == "PsiWindow_Caption" || s == "Concepts/Innervate" ||
+                            s == "Oddities" ||
+                            s == "CombatStatTooltips/Health" || s == "BaseAbilities/HeavyWeapons_Full")
+                        {
+                            matched = true;
+                            break;
+                        }
+                        else if (s == "Take all") hasTakeAll = true;
+                        else if (s == "container") hasContainer = true;
+                        else if (s == "vehicle") hasVehicle = true;
+                    }
+                    if (matched) break;
+                }
+
+                if (matched || (hasTakeAll && hasContainer) || (hasVehicle && hasContainer))
+                {
+                    InventoryWindowTypes.Add(t);
                 }
             }
         }

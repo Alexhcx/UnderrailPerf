@@ -35,15 +35,16 @@ namespace UnderrailPerf.Module
     public sealed class UnderrailPerfModule : IUnderrailModule
     {
         public string Id { get { return "UnderrailPerf"; } }
-        public string Name { get { return "UnderrailPerf (Performance, SM 3.0 Visuals & Modern Camera)"; } }
-        public string Version { get { return "1.3.0"; } }
-        public string Author { get { return "UnderrailPerf"; } }
+        public string Name { get { return "UnderrailPerf (Performance, SM 3.0 Visuals, Modern Camera & UI Scaler)"; } }
+        public string Version { get { return "1.1.0"; } }
+        public string Author { get { return "alexhcx"; } }
         public string Description
         {
             get
             {
-                return "HiDef SM 3.0 upgrade, unlocked FPS, GPU vertex buffers, 4-pass post-processing, " +
-                       "World/NVG/CCTV SM 3.0 shaders, 2x/4x HD texture support, and smooth modern camera.";
+                return "HiDef SM 3.0 upgrade, unlocked FPS, 1ms frame pacer, GPU vertex buffers, Degrau 1-4 post-processing " +
+                       "(Multi-Mode AA, Contact Shadows, Lamp Flicker), World/NVG/CCTV SM 3.0 shaders, 2x/4x HD textures, " +
+                       "modern camera, draggable windows, and per-element GPU UI/Dialog/Tooltip scaling.";
             }
         }
 

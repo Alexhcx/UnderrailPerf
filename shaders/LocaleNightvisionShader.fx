@@ -203,7 +203,7 @@ float4 PS_Main(VSOutput input) : COLOR0
     float3 whitePhosphor = compressed * float3(0.68, 1.08, 1.32) + pow(saturate(compressed), 3.0) * float3(0.38, 0.32, 0.22);
     float3 nvgRgb = lerp(greenPhosphor, whitePhosphor, saturate(NvgWhitePhosphor));
 
-    // Fine micro-channel plate scanlines & subtle optical goggle tube vignette
+    // Fine micro-channel plate scanlines, subtle tube vignette & Degrau 4 perimeter optical lens dispersion
     if (NvgScanlineStrength > 0.001)
     {
         float scan = 1.0 - NvgScanlineStrength * 0.45 * (0.5 + 0.5 * sin(input.ScreenPos.y * 3.14159265));
@@ -213,7 +213,21 @@ float4 PS_Main(VSOutput input) : COLOR0
         {
             float2 uvScreen = input.ScreenPos / TargetSize;
             float2 d = (uvScreen - 0.5) * float2(1.0, TargetSize.y / TargetSize.x * 1.15);
-            float tubeVig = 1.0 - smoothstep(0.36, 0.88, length(d)) * (NvgScanlineStrength * 1.65);
+            float radial = length(d);
+
+            // Subtle optical glass chromatic dispersion near the perimeter of the NVG tube
+            if (uvValid > 0.5 && radial > 0.28)
+            {
+                float edgeFactor = smoothstep(0.28, 0.78, radial) * saturate(NvgScanlineStrength * 2.2);
+                float2 caShift = du * (d.x * 1.8 * edgeFactor) + dv * (d.y * 1.8 * edgeFactor);
+                float4 tOuter = tex2Dgrad(SpriteSampler, input.TexCoord + caShift, du, dv);
+                float lOuter = dot((tOuter * input.Color).rgb, float3(0.299, 0.587, 0.114));
+                float fringe = clamp((lOuter - luma) * 1.35 * edgeFactor * smoothstep(0.2, 0.7, tOuter.a), -0.14, 0.18);
+                nvgRgb.b += fringe * 0.65;
+                nvgRgb.r -= fringe * 0.25;
+            }
+
+            float tubeVig = 1.0 - smoothstep(0.36, 0.88, radial) * (NvgScanlineStrength * 1.65);
             nvgRgb *= saturate(tubeVig);
         }
     }

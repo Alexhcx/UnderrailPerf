@@ -481,6 +481,18 @@ namespace UnderrailPerf.Core
             });
             _items.Add(new MenuItem
             {
+                Label = "Contact Shadows (AO)",
+                GetValue = () => _config.ContactShadowStrength > 0.005f ? _config.ContactShadowStrength.ToString("0.00", CultureInfo.InvariantCulture) : "OFF",
+                Adjust = dir => { _config.ContactShadowStrength += dir * 0.05f; _config.ClampValues(); }
+            });
+            _items.Add(new MenuItem
+            {
+                Label = "Organic Lamp Flicker",
+                GetValue = () => _config.LampFlickerStrength > 0.005f ? _config.LampFlickerStrength.ToString("0.00", CultureInfo.InvariantCulture) : "OFF",
+                Adjust = dir => { _config.LampFlickerStrength += dir * 0.05f; _config.ClampValues(); }
+            });
+            _items.Add(new MenuItem
+            {
                 Label = "ACES ToneMap + Grading",
                 GetValue = () => _config.EnableToneMapping ? "ON" : "OFF",
                 Adjust = dir => _config.EnableToneMapping = !_config.EnableToneMapping
@@ -664,6 +676,12 @@ namespace UnderrailPerf.Core
             });
             _items.Add(new MenuItem
             {
+                Label = "Draggable Windows",
+                GetValue = () => _config.DraggableInventoryWindows ? "ON (TITLE BAR)" : "OFF",
+                Adjust = dir => _config.DraggableInventoryWindows = !_config.DraggableInventoryWindows
+            });
+            _items.Add(new MenuItem
+            {
                 Label = "UI Scale: Portraits",
                 GetValue = () => FormatPct(_config.UiScalePortraits),
                 Adjust = dir => { _config.EnableUiScaling = true; _config.UiScalePortraits += dir * 0.05f; _config.ClampValues(); }
@@ -700,8 +718,20 @@ namespace UnderrailPerf.Core
             });
             _items.Add(new MenuItem
             {
+                Label = "UI Scale: Dialog",
+                GetValue = () => FormatPct(_config.UiScaleDialog),
+                Adjust = dir => { _config.EnableUiScaling = true; _config.UiScaleDialog += dir * 0.05f; _config.ClampValues(); }
+            });
+            _items.Add(new MenuItem
+            {
+                Label = "UI Scale: Tooltips",
+                GetValue = () => FormatPct(_config.UiScaleTooltips),
+                Adjust = dir => { _config.EnableUiScaling = true; _config.UiScaleTooltips += dir * 0.05f; _config.ClampValues(); }
+            });
+            _items.Add(new MenuItem
+            {
                 Label = "Reset All UI Scales",
-                GetValue = () => UiScaler.HasAnyCustomScale() ? "PRESS RT/ENTER" : "ALL 100%",
+                GetValue = () => UiScaler.HasAnyCustomUiOrTooltipScale() ? "PRESS RT/ENTER" : "ALL 100%",
                 Adjust = dir =>
                 {
                     _config.UiScalePortraits = 1.00f;
@@ -710,6 +740,8 @@ namespace UnderrailPerf.Core
                     _config.UiScaleSystemMenu = 1.00f;
                     _config.UiScaleCombatControls = 1.00f;
                     _config.UiScaleWindows = 1.00f;
+                    _config.UiScaleDialog = 1.00f;
+                    _config.UiScaleTooltips = 1.00f;
                     ShowToast("All UI scales reset -> 100%", 2.0f);
                 }
             });
