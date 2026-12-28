@@ -1,0 +1,29 @@
+# Build outputs & packaged releases
+dist/
+obj/
+bin/
+release/
+*.zip
+*.7z
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+*.user
+*.suo
+*.cache
+
+# Precompiled shader binaries (rebuilt by build.ps1 or runtime D3DCompile)
+*.fxb
+
+# Local user HD textures & overrides
+Mods/Textures/
+
+# IDE / OS artifacts
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
