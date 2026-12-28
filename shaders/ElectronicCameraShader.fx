@@ -13,6 +13,8 @@
 
     You should have received a copy of the GNU General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+    Contact: ale.df.hc@gmail.com
 */
 // ============================================================================
 // UnderrailPerf - Degrau 3: Tactical CCTV / Electronic Camera Shader (SM 3.0)
