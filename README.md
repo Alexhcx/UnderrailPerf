@@ -1,83 +1,83 @@
 # UnderrailPerf v1.0.0 — Performance, SM 3.0 Visuals, Modern Camera & Per-Element UI Scaler
 
-Mod modular de revitalização gráfica, performance, câmera moderna e escala individual da UI para **Underrail** (`.NET Framework 4.0 x86` / Microsoft XNA 4.0 / Direct3D 9), desenvolvido sem modificar o `underrail.exe` original.
+A modular performance, graphics revitalization, modern high-FPS camera, and per-element UI scaling mod for **Underrail** (`.NET Framework 4.0 x86` / Microsoft XNA 4.0 / Direct3D 9), engineered with **zero modifications to `underrail.exe`**.
 
-Disponível em **duas versões** nos Releases:
-- **Standalone (`UnderrailPerf-v1.0.0-Standalone.zip`)**: launcher pronto (`UnderrailPerf.Launcher.exe`) com suporte direto na Steam, DPI Per-Monitor V2 e 4 GB Large Address Aware.
-- **Life on Rails Module (`UnderrailPerf-v1.0.0-LifeOnRails-Module.zip`)**: módulo plug-and-play (`UnderrailPerf.Module.dll`) compatível com `UnderrailModLoader.exe`, `UnderrailModFramework`, BepInEx 6 e todos os módulos do **Life on Rails** (incluindo `CompanionHud`).
-
----
-
-## Principais Recursos
-
-### Performance & Eliminação de Micro-Stutters
-- **Upgrade `GraphicsProfile.Reach` → `GraphicsProfile.HiDef`**: libera Shader Model 3.0, RenderTargets acima de 2048px (1440p/4K nativos) e recursos avançados do D3D9.
-- **Desbloqueio de FPS + Frame Pacer de Precisão**: remove a trava fixa de 60 FPS com suporte a 60 / 90 / 120 / 144 / 165 / 240 FPS ou ilimitado, usando `timeBeginPeriod(1)` + `Sleep(1)/SpinWait` híbrido para frametimes planos (1% low estável).
-- **Trampolins x86 Lock-Free (`NativeDetour`)**: 14 hooks sem `VirtualProtect` nem `FlushInstructionCache` por frame.
-- **Otimização do Batcher (`UrGenericSpriteBatchBase`)**: substitui `DrawUserIndexedPrimitives` por `DynamicVertexBuffer` (ring buffer GPU de 32.768 vértices) + `IndexBuffer` + cache de `EffectParameter` e matriz Bayer estática.
-- **Cache de Alfa em RAM (1-bit) para `Texture2D.GetData<Color>(1×1)`**: elimina dezenas de milhares de GPU→CPU stalls ao passar o mouse sobre objetos, portas e inimigos (mantendo hit-testing pixel-perfect).
-- **GC de Baixa Latência (`SustainedLowLatency`)**: reduz travadas de coleta Gen-2 durante o gameplay e faz limpeza inteligente nas transições de zona.
-
-### Revitalização Visual (Shader Model 3.0)
-- **Pós-Processamento Multi-Pass (`Shaders\PostProcess.fx` — aplicado no mundo antes da UI para manter textos 100% nítidos):**
-  - **Anti-Aliasing Multi-Modo**: `OFF`, `FXAA FAST`, `FXAA 3.11 HQ` (busca bidirecional de 4 passos + filtro subpixel) e `SMAA-EDGE (ISO)` (luminância + croma RGB calibrado para diagonais isométricas 2:1).
-  - **Dual-Scale Volumetric Bloom** (núcleo apertado 1/2 res + halo atmosférico 1/4 res), **CAS Sharpening**, **Local Clarity / Depth**, **ACES Filmic Tone Mapping**, **Split-Tone Grading**, **Poeira/Névoa Luminosa**, **Vignette**, **Film Grain** e **Dithering IGN** anti-banding.
-- **Shaders de Mundo & Óticas SM 3.0 (`Mods\Shaders\`):**
-  - `LocaleOmniShader.fx`: micro-relevo 2D procedural (`ddx`/`ddy`) iluminado pelas luzes dinâmicas do jogo, micro-AO em frestas, brilho especular reativo, Fog-of-War suave (sem degraus de 26 níveis) e dissolve de cutaway em IGN.
-  - `LocaleNightvisionShader.fx`: visão noturna tática **Gen-3 Green** e **White Phosphor** com relevo, compressão de brilho e vinheta de tubo.
-  - `ElectronicCameraShader.fx`: câmeras de vigilância nos modos **Green CCTV**, **Security Cyan** e **Amber CRT**.
-- **Pipeline de Texturas HD 2×/4× (`PerfContentManager` + `UnderrailPerf.TexTool.exe`)**: suporta texturas PNG/DDS em `Mods\Textures\`, com ajuste automático de UV, inset anti-bleeding de 0,75 texel e correção dos contornos de hover em portas/containers.
-
-### Câmera Moderna de Alto FPS & Escala Individual da UI
-- **Câmera Fluida (`CameraController`)**: velocidade de scroll normalizada para 60 Hz, inércia exponencial suave independente de FPS, arraste 1:1 com botão do meio (MMB) via inversão jacobiana 2×2 e zoom contínuo (`0.85×–3.00×`, `Ctrl+Wheel` ou livre, `Ctrl+MMB` reseta) sincronizado com o botão nativo da HUD.
-- **Escala Individual de Elementos da UI (`UiScaler`)**: aumente ou diminua independentemente **Portraits** (inclui `CompanionHud`), **Action Bar**, **Combat Log**, **System Menu**, **Combat Controls** e **Modal Windows** (`50%–200%`) em tempo real com hit-testing de mouse e scissor clipping exatos.
+Available in **two editions** on the [Releases](https://github.com/Alexhcx/UnderrailPerf/releases) page:
+- **Standalone (`UnderrailPerf-v1.0.0-Standalone.zip`)**: Ready-to-use launcher (`UnderrailPerf.Launcher.exe`) with Steam Launch Options support, Per-Monitor V2 DPI awareness, and 4 GB Large Address Aware enabled.
+- **Life on Rails Module (`UnderrailPerf-v1.0.0-LifeOnRails-Module.zip`)**: Plug-and-play module (`UnderrailPerf.Module.dll`) compatible with `UnderrailModLoader.exe`, `UnderrailModFramework`, BepInEx 6, and all **Life on Rails** modules (including `CompanionHud`).
 
 ---
 
-## Presets Visuais Incluídos
-- **Revitalized** *(padrão)*: equilíbrio entre relevo SM 3.0, FXAA 3.11 HQ, bloom suave e cores revitalizadas.
-- **Ultra Realistic**: perfil fotorrealista subterrâneo com micro-relevo profundo, micro-AO, `LocalClarity`, FXAA 3.11 HQ, saturação industrial contida, bloom físico moderado e NVG White Phosphor.
-- **Metro Noir**: contraste cinematográfico marcado, sombras frias, destaques quentes e névoa mais densa.
-- **Neon Psi**: realce de emissivos Psi/terminais, brilho especular acentuado e câmeras ciano.
-- **Crisp HD**: foco em nitidez máxima com `SMAA-EDGE (ISO)` + CAS alto e sem vinheta.
-- **Vanilla**: mantém todas as otimizações de performance, câmera e UI com efeitos visuais desligados.
+## Key Features
+
+### Performance & Micro-Stutter Elimination
+- **`GraphicsProfile.Reach` → `GraphicsProfile.HiDef` Upgrade**: Unlocks Shader Model 3.0, RenderTargets above 2048px (native 1440p/4K), and full Direct3D 9 capabilities.
+- **Unlocked FPS + Precision Frame Pacer**: Removes XNA's hardcoded 60 FPS cap (supports 60 / 90 / 120 / 144 / 165 / 240 FPS or Unlimited) with Windows 1 ms timer resolution (`timeBeginPeriod(1)`) and a hybrid `Sleep(1)/SpinWait` frame pacer for flat frametimes and rock-solid 1% lows.
+- **Lock-Free x86 Trampolines (`NativeDetour`)**: 14 runtime hooks using executable `VirtualAlloc` trampolines — zero `VirtualProtect` or `FlushInstructionCache` syscalls per frame.
+- **Custom Sprite Batcher Optimization (`UrGenericSpriteBatchBase`)**: Replaces CPU-bound `DrawUserIndexedPrimitives` with a 32,768-vertex GPU `DynamicVertexBuffer` ring buffer + persistent `IndexBuffer`, cached `EffectParameter` handles, and a static Bayer matrix.
+- **1-Bit RAM Alpha-Mask Cache for `Texture2D.GetData<Color>(1×1)`**: Eliminates tens of thousands of GPU→CPU pipeline stalls when hovering over doors, containers, props, and NPCs while preserving pixel-perfect hit-testing.
+- **Low-Latency GC (`SustainedLowLatency`)**: Suppresses blocking Gen-2 garbage collection pauses during active gameplay and performs clean collections on zone transitions.
+
+### Visual Revitalization (Shader Model 3.0)
+- **Multi-Pass World-Only Post-Processing (`Shaders\PostProcess.fx` — composited before UI so HUD & dialog text stay 100% razor-sharp):**
+  - **Multi-Mode Anti-Aliasing**: `OFF`, `FXAA FAST`, `FXAA 3.11 HQ` (3×3 orientation + subpixel shimmer filter + 4-step bidirectional edge walk), and `SMAA-EDGE (ISO)` (Luma + RGB Chroma edge detection tuned for Underrail's 2:1 isometric geometry).
+  - **Dual-Scale Volumetric Bloom** (half-res tight core + quarter-res atmospheric halo), **CAS Sharpening**, **Local Clarity / Depth**, **ACES Filmic Tone Mapping**, **Split-Tone Grading**, **Animated Light-Catching Dust/Haze**, **Vignette**, **Film Grain**, and **Interleaved Gradient Noise (IGN) Dithering** to eliminate dark-cave color banding.
+- **SM 3.0 World & Optics Shaders (`Mods\Shaders\`):**
+  - `LocaleOmniShader.fx`: Procedural 2D micro-relief normal mapping (`ddx`/`ddy`) lit by Underrail's real-time per-vertex lights, crevice micro-AO, dynamic light-tinted specular sheen, smooth Fog-of-War (eliminates vanilla 26-step `floor()` posterization), and filmic IGN cutaway dissolve.
+  - `LocaleNightvisionShader.fx`: Tactical **Gen-3 Green** and **White Phosphor** nightvision with 2D relief, highlight compression, and tube vignette.
+  - `ElectronicCameraShader.fx`: Surveillance camera overhaul in **Green CCTV**, **Security Cyan**, and **Amber CRT** modes.
+- **2×/4× HD Texture Pipeline (`PerfContentManager` + `UnderrailPerf.TexTool.exe`)**: Load upscaled PNG/DDS overrides from `Mods\Textures\` with automatic UV/size scaling, 0.75-texel anti-bleed atlas inset, and fixed hover outline alignment on doors/containers.
+
+### High-FPS Modern Camera & Per-Element UI Scaler
+- **Modern Camera (`CameraController`)**: 60 Hz delta-time normalized edge/keyboard scrolling, frame-rate-independent exponential camera inertia, pixel-exact 1:1 Middle-Mouse-Button (MMB) Grab-and-Drag via 2×2 Jacobian inverse, and smooth continuous zoom (`0.85×–3.00×`, `Ctrl+Wheel` or Free Wheel, `Ctrl+MMB` to reset) synced with Underrail's native HUD zoom control.
+- **Independent Per-Element GPU UI Scaling (`UiScaler`)**: Independently resize **Portraits** (including `CompanionHud`), **Action Bar**, **Combat Log**, **System Menu**, **Combat Controls**, and **Modal Windows** (`50%–200%`) live from the in-game menu with exact inverse-transformed mouse hit-testing and clamped scissor clipping.
 
 ---
 
-## Atalhos dentro do jogo
-| Tecla | Ação |
+## Visual Presets
+- **Revitalized** *(default)*: Balanced SM 3.0 micro-relief, FXAA 3.11 HQ, soft dual-scale bloom, and revitalized underground lighting.
+- **Ultra Realistic**: Photorealistic subterranean look with deep micro-relief, crevice micro-AO, `LocalClarity`, FXAA 3.11 HQ, grounded industrial saturation, physically restrained lens bloom, and White Phosphor NVG.
+- **Metro Noir**: High-contrast cinematic look with cool cavern shadows, warm industrial highlights, and richer atmospheric haze.
+- **Neon Psi**: Accentuated Psi/terminal emissives, stronger specular sheen, and Security Cyan cameras.
+- **Crisp HD**: Maximum pixel clarity using `SMAA-EDGE (ISO)` + high CAS sharpening and no vignette.
+- **Vanilla**: Keeps all performance, camera, and UI scaling upgrades active with post-processing and custom shaders disabled.
+
+---
+
+## In-Game Hotkeys
+| Key | Action |
 | :--- | :--- |
-| **`Insert`** | Abre/fecha o menu de configurações (↑/↓ navega, ←/→ ajusta ao vivo, **`S`** salva no `.ini`) |
-| **`Home`** | Liga/desliga o pós-processamento instantaneamente (Antes/Depois) |
-| **`End`** | Liga/desliga o HUD de Performance (FPS, ms, 1% Low, Trampolines, Stalls salvos, Zoom) |
-| **`F11`** | Recarrega e recompila todos os shaders `.fx` ao vivo sem fechar o jogo |
-| **`Ctrl + MMB`** | Reseta o zoom da câmera para `1.00×` |
+| **`Insert`** | Toggle interactive Settings Menu (`↑`/`↓` navigate, `←`/`→` adjust live, **`S`** saves to `.ini`) |
+| **`Home`** | Toggle Post-Processing ON/OFF (instant Before/After comparison) |
+| **`End`** | Toggle Performance HUD (FPS, frame time, 1% Low, active trampolines, GPU stalls saved, zoom) |
+| **`F11`** | Hot-reload and recompile all `.fx` shaders live without restarting |
+| **`Ctrl + MMB`** | Reset camera zoom to `1.00×` |
 
 ---
 
-## Instalação
+## Installation
 
-### Opção A — Standalone
-1. Baixe `UnderrailPerf-v1.0.0-Standalone.zip` nos Releases.
-2. Extraia o conteúdo na pasta do jogo (`...\steamapps\common\Underrail\`).
-3. Inicie pelo `UnderrailPerf.Launcher.exe` (ou configure na Steam em *Propriedades → Opções de inicialização*):
+### Option A — Standalone
+1. Download `UnderrailPerf-v1.0.0-Standalone.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
+2. Extract the contents directly into your Underrail game folder (`...\steamapps\common\Underrail\`).
+3. Launch via `UnderrailPerf.Launcher.exe`, or integrate with Steam (*Properties → Launch Options*):
    ```
    "D:\SteamLibrary\steamapps\common\Underrail\UnderrailPerf.Launcher.exe" %command%
    ```
 
-### Opção B — Módulo para Life on Rails (`UnderrailModLoader.exe`)
-1. Baixe `UnderrailPerf-v1.0.0-LifeOnRails-Module.zip` nos Releases.
-2. Extraia na raiz da pasta do jogo (`...\steamapps\common\Underrail\`) de modo que fique em:
+### Option B — Life on Rails Module (`UnderrailModLoader.exe`)
+1. Download `UnderrailPerf-v1.0.0-LifeOnRails-Module.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
+2. Extract into the root of your Underrail game folder (`...\steamapps\common\Underrail\`) so the module is located at:
    ```
    UnderrailMods\Modules\UnderrailPerf\UnderrailPerf.Module.dll
    ```
-3. Inicie normalmente pelo `UnderrailModLoader.exe` — o módulo é descoberto automaticamente junto com os demais módulos do Life on Rails.
+3. Launch the game normally via `UnderrailModLoader.exe` — the module is auto-discovered alongside all other Life on Rails modules.
 
 ---
 
-## Compilação a partir do código-fonte
-Requisitos: Windows com **.NET Framework 4.0** (`csc.exe`), **XNA Framework 4.0 Redistributable (x86)** e opcionalmente Windows SDK (`fxc.exe`).
+## Building from Source
+Requirements: Windows with **.NET Framework 4.0** (`csc.exe`), **Microsoft XNA Framework 4.0 Redistributable (x86)**, and optionally Windows SDK (`fxc.exe`).
 ```powershell
 .\build.ps1
 ```
-O script compila `UnderrailPerf.Core.dll`, `UnderrailPerf.Launcher.exe`, `UnderrailPerf.TexTool.exe`, `UnderrailPerf.Module.dll`, os 4 shaders SM 3.0 e executa os 12 testes automáticos (`SelfTest.exe`).
+This compiles `UnderrailPerf.Core.dll`, `UnderrailPerf.Launcher.exe`, `UnderrailPerf.TexTool.exe`, `UnderrailPerf.Module.dll`, all 4 SM 3.0 shaders, and runs the full 12-test suite (`SelfTest.exe`).
