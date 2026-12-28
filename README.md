@@ -81,3 +81,8 @@ Requirements: Windows with **.NET Framework 4.0** (`csc.exe`), **Microsoft XNA F
 .\build.ps1
 ```
 This compiles `UnderrailPerf.Core.dll`, `UnderrailPerf.Launcher.exe`, `UnderrailPerf.TexTool.exe`, `UnderrailPerf.Module.dll`, all 4 SM 3.0 shaders, and runs the full 12-test suite (`SelfTest.exe`).
+
+---
+
+## License
+This project is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for details.
