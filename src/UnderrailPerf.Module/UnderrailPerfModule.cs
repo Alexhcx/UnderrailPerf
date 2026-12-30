@@ -36,7 +36,7 @@ namespace UnderrailPerf.Module
     {
         public string Id { get { return "UnderrailPerf"; } }
         public string Name { get { return "UnderrailPerf (Performance, SM 3.0 Visuals, Modern Camera & UI Scaler)"; } }
-        public string Version { get { return "1.1.0"; } }
+        public string Version { get { return "1.2.0"; } }
         public string Author { get { return "alexhcx"; } }
         public string Description
         {
@@ -56,6 +56,7 @@ namespace UnderrailPerf.Module
 
         private static ModContext _context;
         private static bool _preparedGame;
+        private static bool _ownsBootstrap;
 
         public void Initialize(ModContext context)
         {
@@ -64,6 +65,13 @@ namespace UnderrailPerf.Module
 
             _context = context;
             _preparedGame = false;
+            _ownsBootstrap = false;
+
+            if (UnderrailPerfMod.IsAlreadyBootstrappedInProcess())
+            {
+                context.Logger.Info("UnderrailPerf already bootstrapped by another loader (e.g. BepInEx); skipping duplicate initialization.");
+                return;
+            }
 
             // 1. Enable Per-Monitor V2 DPI awareness BEFORE underrail.exe creates its WinForms/XNA window
             //    (prevents Windows DPI virtualization from trapping the mouse cursor on high-DPI displays).
@@ -74,7 +82,12 @@ namespace UnderrailPerf.Module
             string modDir = context.ModuleDirectory;
 
             context.Logger.Info("Bootstrapping UnderrailPerf.Core from module dir: " + modDir);
-            UnderrailPerfMod.Bootstrap(context.GameApi.GameAssembly, modDir, gameDir);
+            if (!UnderrailPerfMod.Bootstrap(context.GameApi.GameAssembly, modDir, gameDir))
+            {
+                context.Logger.Info("UnderrailPerf already bootstrapped; skipping duplicate hooks.");
+                return;
+            }
+            _ownsBootstrap = true;
 
             // 3. Patch Microsoft.Xna.Framework.Game.Run() via Harmony so PrepareGameInstance(game)
             //    runs AFTER new enu() creates GraphicsDeviceManager and BEFORE RunGame() creates D3D9!
@@ -93,19 +106,23 @@ namespace UnderrailPerf.Module
 
         public void Unload()
         {
-            try
+            if (_ownsBootstrap)
             {
-                if (_context != null && _context.Harmony != null)
-                    _context.Harmony.UnpatchAll(_context.Harmony.Id);
-            }
-            catch { }
+                try
+                {
+                    if (_context != null && _context.Harmony != null)
+                        _context.Harmony.UnpatchAll(_context.Harmony.Id);
+                }
+                catch { }
 
-            try
-            {
-                UnderrailPerfMod.Shutdown();
+                try
+                {
+                    UnderrailPerfMod.Shutdown();
+                }
+                catch { }
             }
-            catch { }
 
+            _ownsBootstrap = false;
             _preparedGame = false;
             _context = null;
         }

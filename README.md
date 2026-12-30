@@ -1,10 +1,11 @@
-# UnderrailPerf v1.1.0 — Performance, SM 3.0 Visuals, Modern Camera & Per-Element UI Scaler
+# UnderrailPerf v1.2.0 — Performance, SM 3.0 Visuals, Modern Camera & Per-Element UI Scaler
 
 A modular performance, graphics revitalization, modern high-FPS camera, draggable windows, and per-element UI scaling mod for **Underrail** (`.NET Framework 4.0 x86` / Microsoft XNA 4.0 / Direct3D 9), engineered with **zero modifications to `underrail.exe`**.
 
-Available in **two editions** on the [Releases](https://github.com/Alexhcx/UnderrailPerf/releases) page:
-- **Standalone (`UnderrailPerf-v1.1.0-Standalone.zip`)**: Ready-to-use launcher (`UnderrailPerf.Launcher.exe`) with Steam Launch Options support, Per-Monitor V2 DPI awareness, and 4 GB Large Address Aware enabled.
-- **Life on Rails Module (`UnderrailPerf-v1.1.0-LifeOnRails-Module.zip`)**: Plug-and-play module (`UnderrailPerf.Module.dll`) compatible with `UnderrailModLoader.exe`, `UnderrailModFramework`, BepInEx 6, and all **Life on Rails** modules (including `CompanionHud`).
+Available in **three editions** on the [Releases](https://github.com/Alexhcx/UnderrailPerf/releases) page:
+- **Standalone (`UnderrailPerf-v1.2.0-Standalone.zip`)**: Ready-to-use launcher (`UnderrailPerf.Launcher.exe`) with Steam Launch Options support, Per-Monitor V2 DPI awareness, and 4 GB Large Address Aware enabled.
+- **BepInEx 6 Plugin (`UnderrailPerf-v1.2.0-BepInEx-Plugin.zip`)**: Native BepInEx 6 plugin (`UnderrailPerf.BepInEx.dll`) built for full compatibility with **White Grey's Flippy Switchy Underrail Plugin** (including *SurviveTheUnderrail* & *Softcore*) when launched via `BepInEx.NET.Framework.Launcher.exe`.
+- **Life on Rails Module (`UnderrailPerf-v1.2.0-LifeOnRails-Module.zip`)**: Plug-and-play module (`UnderrailPerf.Module.dll`) compatible with `UnderrailModLoader.exe`, `UnderrailModFramework`, BepInEx 6 coexistence, and all **Life on Rails** modules (including `CompanionHud`).
 
 ---
 
@@ -30,8 +31,8 @@ Available in **two editions** on the [Releases](https://github.com/Alexhcx/Under
 
 ### High-FPS Modern Camera & Per-Element UI Scaler
 - **Modern Camera (`CameraController`)**: 60 Hz delta-time normalized edge/keyboard scrolling, frame-rate-independent exponential camera inertia, pixel-exact 1:1 Middle-Mouse-Button (MMB) Grab-and-Drag via 2×2 Jacobian inverse, and smooth continuous zoom (`0.85×–3.00×`, `Ctrl+Wheel` or Free Wheel, `Ctrl+MMB` to reset) synced with Underrail's native HUD zoom control.
-- **Independent Per-Element GPU UI Scaling (`UiScaler`)**: Independently resize **Portraits** (including `CompanionHud`), **Action Bar**, **Combat Log**, **System Menu**, **Combat Controls**, **Modal Windows**, **NPC Dialogs** (`50%–180%`), and **Hover Tooltips** (`50%–200%`, with automatic viewport-edge shifting so enlarged tooltips never clip off-screen) live from the in-game menu with exact inverse-transformed mouse hit-testing and clamped scissor clipping.
-- **Draggable Side & Corner Windows**: Drag **Inventory / Equipment**, **Containers / Loot / Companion Packs**, **Vehicle Cargo**, **Trade**, **Crafting**, **Notes**, **Psi**, **Oddities**, and **Combat Stats** windows smoothly by their title bars (excludes `[X]` close button and item grids, brings dragged window to front, clamps safely on-screen at any UI scale).
+- **Independent Per-Element GPU UI Scaling (`UiScaler`)**: Independently resize **Portraits** (including `CompanionHud`), **Action Bar**, **Combat Log**, **System Menu** (including Flippy Switchy's *SurviveTheUnderrail* HUD tiles beneath the Map button), **Combat Controls**, **Modal Windows**, **NPC Dialogs** (`50%–180%`), and **Hover Tooltips** (`50%–200%`, with automatic viewport-edge shifting so enlarged tooltips never clip off-screen) live from the in-game menu with exact inverse-transformed mouse hit-testing and clamped scissor clipping.
+- **Draggable Side & Corner Windows**: Drag **Inventory / Equipment**, **Containers / Loot / Companion Packs**, **Vehicle Cargo**, **Trade**, **Crafting**, **Notes**, **Psi**, **Oddities**, **Combat Stats**, and Flippy Switchy's **Survival Window** smoothly by their title bars (excludes `[X]` close button and item grids, brings dragged window to front, clamps safely on-screen at any UI scale).
 
 ---
 
@@ -59,20 +60,29 @@ Available in **two editions** on the [Releases](https://github.com/Alexhcx/Under
 ## Installation
 
 ### Option A — Standalone
-1. Download `UnderrailPerf-v1.1.0-Standalone.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
+1. Download `UnderrailPerf-v1.2.0-Standalone.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
 2. Extract the contents directly into your Underrail game folder (`...\steamapps\common\Underrail\`).
 3. Launch via `UnderrailPerf.Launcher.exe`, or integrate with Steam (*Properties → Launch Options*):
    ```
    "D:\SteamLibrary\steamapps\common\Underrail\UnderrailPerf.Launcher.exe" %command%
    ```
 
-### Option B — Life on Rails Module (`UnderrailModLoader.exe`)
-1. Download `UnderrailPerf-v1.1.0-LifeOnRails-Module.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
+### Option B — BepInEx 6 / Flippy Switchy (`BepInEx.NET.Framework.Launcher.exe`)
+1. Install **White Grey's Flippy Switchy Underrail Plugin** (with BepInEx 6) into your Underrail folder as usual.
+2. Download `UnderrailPerf-v1.2.0-BepInEx-Plugin.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
+3. Extract into the root of your Underrail game folder (`...\steamapps\common\Underrail\`) so the plugin is located at:
+   ```
+   BepInEx\plugins\UnderrailPerf\UnderrailPerf.BepInEx.dll
+   ```
+4. Launch the game normally via `BepInEx.NET.Framework.Launcher.exe` — UnderrailPerf loads automatically alongside Flippy Switchy (and Softcore), scales its Survival HUD buttons with System Menu, and makes `SurvivalWindow` draggable.
+
+### Option C — Life on Rails Module (`UnderrailModLoader.exe`)
+1. Download `UnderrailPerf-v1.2.0-LifeOnRails-Module.zip` from [Releases](https://github.com/Alexhcx/UnderrailPerf/releases).
 2. Extract into the root of your Underrail game folder (`...\steamapps\common\Underrail\`) so the module is located at:
    ```
    UnderrailMods\Modules\UnderrailPerf\UnderrailPerf.Module.dll
    ```
-3. Launch the game normally via `UnderrailModLoader.exe` — the module is auto-discovered alongside all other Life on Rails modules.
+3. Launch the game normally via `UnderrailModLoader.exe` — the module is auto-discovered alongside all other Life on Rails modules (and safely skips duplicate initialization if the BepInEx plugin is also present).
 
 ---
 
@@ -81,7 +91,7 @@ Requirements: Windows with **.NET Framework 4.0** (`csc.exe`), **Microsoft XNA F
 ```powershell
 .\build.ps1
 ```
-This compiles `UnderrailPerf.Core.dll`, `UnderrailPerf.Launcher.exe`, `UnderrailPerf.TexTool.exe`, `UnderrailPerf.Module.dll`, all 4 SM 3.0 shaders, and runs the full 14-test suite (`SelfTest.exe`).
+This compiles `UnderrailPerf.Core.dll`, `UnderrailPerf.Launcher.exe`, `UnderrailPerf.TexTool.exe`, `UnderrailPerf.Module.dll`, `UnderrailPerf.BepInEx.dll`, all 4 SM 3.0 shaders, and runs the full 15-test suite (`SelfTest.exe`).
 
 ---
 

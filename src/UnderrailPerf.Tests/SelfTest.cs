@@ -232,6 +232,13 @@ namespace UnderrailPerf.Tests
             return Tramp_TestKb(pi);
         }
 
+        private static class SurvivalInterface
+        {
+            public sealed class Tile { }
+        }
+
+        private sealed class SurvivalWindow { }
+
         private static int Main(string[] args)
         {
             int failures = 0;
@@ -623,7 +630,34 @@ namespace UnderrailPerf.Tests
                 failures++;
             }
 
-            Console.WriteLine(failures == 0 ? "\nALL 14 SELF-TESTS PASSED!" : "\nSELF-TESTS FAILED: " + failures);
+            Console.WriteLine("[15/15] Testing FlippySwitchy UI Compatibility & Process-Wide AppDomain Bootstrap Guard...");
+            try
+            {
+                Assert(UiScaler.IsFlippySwitchySystemMenuTile(typeof(SurvivalInterface.Tile)), "Expected SurvivalInterface+Tile match");
+                Assert(!UiScaler.IsFlippySwitchySystemMenuTile(typeof(SelfTest)), "Unexpected match on non-Tile type");
+                Assert(UiScaler.IsFlippySwitchyDraggableWindow(typeof(SurvivalWindow)), "Expected SurvivalWindow match");
+                Assert(!UiScaler.IsFlippySwitchyDraggableWindow(typeof(SelfTest)), "Unexpected match on non-SurvivalWindow type");
+
+                Assert(!UnderrailPerfMod.IsAlreadyBootstrappedInProcess(), "Should not be bootstrapped initially");
+                AppDomain.CurrentDomain.SetData("UnderrailPerf.Bootstrapped", "test");
+                try
+                {
+                    Assert(UnderrailPerfMod.IsAlreadyBootstrappedInProcess(), "AppDomain guard failed to detect prior bootstrap");
+                }
+                finally
+                {
+                    AppDomain.CurrentDomain.SetData("UnderrailPerf.Bootstrapped", null);
+                }
+                Assert(!UnderrailPerfMod.IsAlreadyBootstrappedInProcess(), "AppDomain guard failed to clear");
+                Console.WriteLine("  PASS (FlippySwitchy SurvivalInterface+Tile, SurvivalWindow & AppDomain guard verified)");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  FAIL: " + ex);
+                failures++;
+            }
+
+            Console.WriteLine(failures == 0 ? "\nALL 15 SELF-TESTS PASSED!" : "\nSELF-TESTS FAILED: " + failures);
             return failures;
         }
 

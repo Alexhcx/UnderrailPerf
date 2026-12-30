@@ -1,4 +1,4 @@
-# UnderrailPerf Build Script (.NET Framework 4.0 x86 + HLSL SM 3.0)
+﻿# UnderrailPerf Build Script (.NET Framework 4.0 x86 + HLSL SM 3.0)
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -91,7 +91,7 @@ if ($Fxc) {
     Write-Host "  fxc.exe not found; runtime D3DCompile will compile .fx shaders on startup." -ForegroundColor Yellow
 }
 
-Write-Host "[4/5] Packaging Life on Rails Module (UnderrailPerf.Module.dll)..." -ForegroundColor Cyan
+Write-Host "[4/6] Packaging Life on Rails Module (UnderrailPerf.Module.dll)..." -ForegroundColor Cyan
 $LorFramework = Join-Path $Root "libs\UnderrailModFramework.dll"
 $LorHarmony   = Join-Path $Root "libs\0Harmony.dll"
 $ModSrc       = Join-Path $Root "src\UnderrailPerf.Module\UnderrailPerfModule.cs"
@@ -115,7 +115,32 @@ if ((Test-Path $LorFramework) -and (Test-Path $LorHarmony) -and (Test-Path $ModS
     Write-Host "  Skipping UnderrailPerf.Module.dll (libs\UnderrailModFramework.dll or 0Harmony.dll not found)." -ForegroundColor Yellow
 }
 
-Write-Host "[5/5] Building & running x86 .NET 4.0 SelfTest..." -ForegroundColor Cyan
+Write-Host "[5/6] Packaging BepInEx 6 Plugin (UnderrailPerf.BepInEx.dll — Flippy Switchy compatible)..." -ForegroundColor Cyan
+$BepCore    = Join-Path $Root "libs\bepinex\BepInEx.Core.dll"
+$BepNet     = Join-Path $Root "libs\bepinex\BepInEx.NET.Common.dll"
+$BepHarmony = Join-Path $Root "libs\bepinex\0Harmony.dll"
+$BepSrc     = Join-Path $Root "src\UnderrailPerf.BepInEx\UnderrailPerfBepInExPlugin.cs"
+if ((Test-Path $BepCore) -and (Test-Path $BepNet) -and (Test-Path $BepHarmony) -and (Test-Path $BepSrc)) {
+    $BepOut = Join-Path $Dist "BepInExPlugin\BepInEx\plugins\UnderrailPerf"
+    New-Item -ItemType Directory -Force -Path $BepOut, (Join-Path $BepOut "Shaders"), (Join-Path $BepOut "Mods\Shaders"), (Join-Path $BepOut "Mods\Textures") | Out-Null
+    $BepDll = Join-Path $BepOut "UnderrailPerf.BepInEx.dll"
+    & $Csc /nologo /target:library /platform:x86 /optimize+ /out:$BepDll `
+        /reference:$CoreDll /reference:$BepCore /reference:$BepNet /reference:$BepHarmony `
+        /reference:$XnaBase /reference:$XnaGame /reference:$XnaGfx `
+        /reference:System.dll /reference:System.Core.dll `
+        $BepSrc
+    if ($LASTEXITCODE -ne 0) { throw "Failed compiling UnderrailPerf.BepInEx.dll" }
+
+    Copy-Item $CoreDll $BepOut -Force
+    Copy-Item (Join-Path $Dist "UnderrailPerf.ini") $BepOut -Force
+    Copy-Item (Join-Path $Dist "Shaders\*") (Join-Path $BepOut "Shaders") -Force
+    Copy-Item (Join-Path $Dist "Mods\Shaders\*") (Join-Path $BepOut "Mods\Shaders") -Force
+    Write-Host "  Built BepInEx 6 plugin at: $BepOut" -ForegroundColor Green
+} else {
+    Write-Host "  Skipping UnderrailPerf.BepInEx.dll (libs\bepinex\*.dll not found)." -ForegroundColor Yellow
+}
+
+Write-Host "[6/6] Building & running x86 .NET 4.0 SelfTest..." -ForegroundColor Cyan
 $TestSrc = Join-Path $Root "src\UnderrailPerf.Tests\SelfTest.cs"
 $TestExe = Join-Path $Obj "SelfTest.exe"
 Copy-Item $CoreDll (Join-Path $Obj "UnderrailPerf.Core.dll") -Force

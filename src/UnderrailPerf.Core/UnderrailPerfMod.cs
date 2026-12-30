@@ -80,19 +80,32 @@ namespace UnderrailPerf.Core
 
         public static UnderrailReflection Reflection { get { return _refl; } }
 
+        private const string AppDomainBootstrapKey = "UnderrailPerf.Bootstrapped";
         private static bool _initialized;
 
-        public static void Bootstrap(Assembly underrailAssembly, string modDir, string gameDir = null)
+        /// <summary>
+        /// Process-wide guard preventing duplicate initialization if both the BepInEx 6 plugin
+        /// (UnderrailPerf.BepInEx.dll) and Life on Rails module (UnderrailPerf.Module.dll) are installed.
+        /// </summary>
+        public static bool IsAlreadyBootstrappedInProcess()
         {
-            if (_initialized) return;
+            return _initialized || AppDomain.CurrentDomain.GetData(AppDomainBootstrapKey) != null;
+        }
+
+        public static bool Bootstrap(Assembly underrailAssembly, string modDir, string gameDir = null)
+        {
+            if (IsAlreadyBootstrappedInProcess())
+                return false;
+
             _initialized = true;
+            AppDomain.CurrentDomain.SetData(AppDomainBootstrapKey, modDir ?? "initialized");
             _modDir = modDir;
             _gameDir = !string.IsNullOrEmpty(gameDir) ? gameDir : Path.GetDirectoryName(underrailAssembly.Location);
 
             string iniPath = Path.Combine(modDir, "UnderrailPerf.ini");
             _config = ModConfig.Load(iniPath);
             ModLogger.Initialize(modDir, _config.LogVerbose);
-            ModLogger.Info("UnderrailPerf v1.0 initializing from: " + modDir + " (GameDir=" + _gameDir + ")");
+            ModLogger.Info("UnderrailPerf v1.2 initializing from: " + modDir + " (GameDir=" + _gameDir + ")");
 
             // If launcher is run from outside the game folder (e.g. dist\), redirect AppDomain.BaseDirectory
             // so Underrail finds Data\, masterconfig.xml, Locale\Masks\*.pak, and DLC assets seamlessly!
@@ -101,7 +114,7 @@ namespace UnderrailPerf.Core
             if (!_config.Enabled)
             {
                 ModLogger.Info("Mod disabled via UnderrailPerf.ini (Enabled=false). Running vanilla Underrail.");
-                return;
+                return true;
             }
 
             _refl = new UnderrailReflection(underrailAssembly);
@@ -113,6 +126,7 @@ namespace UnderrailPerf.Core
             CameraController.Initialize(_refl, _config);
             PerformanceOptimizer.Initialize(_config);
             UiScaler.Initialize(_refl, _config);
+            return true;
         }
 
         private static void InstallBaseDirectoryRedirectIfNeeded()
@@ -915,6 +929,7 @@ namespace UnderrailPerf.Core
 
         public static void Shutdown()
         {
+            if (!_initialized) return;
             UiScaler.Shutdown();
             PerformanceOptimizer.Shutdown();
             try { if (_overlay != null) _overlay.Dispose(); } catch { }
@@ -930,6 +945,7 @@ namespace UnderrailPerf.Core
             if (_detourMouseGetState != null) { _detourMouseGetState.Dispose(); _detourMouseGetState = null; }
             if (_detourBaseDir != null) { _detourBaseDir.Dispose(); _detourBaseDir = null; }
             _initialized = false;
+            try { AppDomain.CurrentDomain.SetData(AppDomainBootstrapKey, null); } catch { }
             ModLogger.Info("UnderrailPerf shut down cleanly.");
         }
     }

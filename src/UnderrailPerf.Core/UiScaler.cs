@@ -454,9 +454,11 @@ namespace UnderrailPerf.Core
                 return MakeTransform(_config.UiScalePortraits, ax, ay, out wt);
             }
 
-            // 3. Top-Right System Menu Bar (ci3.i) & Zone Security Icons (ci3.p)
+            // 3. Top-Right System Menu Bar (ci3.i), Zone Security Icons (ci3.p), and
+            //    FlippySwitchy SurviveTheUnderrail HUD tiles (button + indicator beneath Map)
             if ((_getSystemMenu != null && ReferenceEquals(child, _getSystemMenu(hudRoot))) ||
-                (_getZoneSecurity != null && ReferenceEquals(child, _getZoneSecurity(hudRoot))))
+                (_getZoneSecurity != null && ReferenceEquals(child, _getZoneSecurity(hudRoot))) ||
+                IsFlippySwitchySystemMenuTile(child.GetType()))
             {
                 return MakeTransform(_config.UiScaleSystemMenu, vpW, 0f, out wt);
             }
@@ -1048,9 +1050,39 @@ namespace UnderrailPerf.Core
             return new Point(x, y);
         }
 
+        /// <summary>
+        /// Recognizes FlippySwitchy's SurviveTheUnderrail HUD button & status indicator tiles
+        /// (placed in ci3.p directly beneath the top-right Map button) so they scale cleanly with System Menu.
+        /// </summary>
+        public static bool IsFlippySwitchySystemMenuTile(Type t)
+        {
+            if (t == null) return false;
+            return t.Name == "Tile" && t.DeclaringType != null && t.DeclaringType.Name == "SurvivalInterface";
+        }
+
+        /// <summary>
+        /// Recognizes FlippySwitchy's SurviveTheUnderrail SurvivalWindow (a9t subclass) so it is
+        /// seamlessly draggable by its title bar alongside Underrail's side/corner panels.
+        /// </summary>
+        public static bool IsFlippySwitchyDraggableWindow(Type t)
+        {
+            if (t == null) return false;
+            return t.Name == "SurvivalWindow";
+        }
+
         private static bool IsInventoryWindow(object ctrl)
         {
-            return ctrl != null && _inventoryWindowTypes.Contains(ctrl.GetType());
+            if (ctrl == null) return false;
+            Type t = ctrl.GetType();
+            if (_inventoryWindowTypes.Contains(t))
+                return true;
+            if (_refl != null && _refl.WindowBaseType != null &&
+                _refl.WindowBaseType.IsAssignableFrom(t) && IsFlippySwitchyDraggableWindow(t))
+            {
+                _inventoryWindowTypes.Add(t);
+                return true;
+            }
+            return false;
         }
 
         private static bool IsPointInControl(object hudRoot, object ctrl, MouseState rawMs)
